@@ -1,6 +1,7 @@
 import { and, asc, eq, isNull } from 'drizzle-orm';
 import { db, type AppDb } from '@/db/client';
-import { pets, type PetRow, type Species } from '@/db/schema';
+import { medications, pets, type PetRow, type Species } from '@/db/schema';
+import { nowIso } from '@/lib/time';
 import {
   createAuditFields,
   softDeleteAuditFields,
@@ -119,4 +120,82 @@ export function softDeletePet(
     .set(softDeleteAuditFields(nowMs))
     .where(and(eq(pets.id, id), isNull(pets.deletedAt)))
     .run();
+}
+
+export function transitionPetToMemorialTransaction(
+  petId: string,
+  dbInstance: AppDb = db,
+  nowMs?: number,
+): { pet: PetRow; stoppedMedicationCount: number } {
+  const ts = nowIso(nowMs);
+  const audit = updateAuditFields(nowMs);
+
+  return dbInstance.transaction((tx) => {
+    const existingPet = tx
+      .select()
+      .from(pets)
+      .where(and(eq(pets.id, petId), isNull(pets.deletedAt)))
+      .get();
+
+    if (!existingPet) {
+      throw new Error('Pet not found');
+    }
+
+    tx.update(pets)
+      .set({
+        ...audit,
+        isMemorial: true,
+        memorialAt: existingPet.memorialAt ?? ts,
+      })
+      .where(and(eq(pets.id, petId), isNull(pets.deletedAt)))
+      .run();
+
+    const activeMeds = tx
+      .select()
+      .from(medications)
+      .where(
+        and(
+          eq(medications.petId, petId),
+          eq(medications.isActive, true),
+          isNull(medications.deletedAt),
+        ),
+      )
+      .all();
+
+    for (const med of activeMeds) {
+      const label = med.dosage?.trim()
+        ? `${med.name.trim()} ${med.dosage.trim()}`
+        : med.name.trim();
+      tx.update(medications)
+        .set({
+          ...audit,
+          isActive: false,
+          changeHistory: [
+            ...med.changeHistory,
+            {
+              at: ts,
+              type: 'stop' as const,
+              label,
+            },
+          ],
+        })
+        .where(and(eq(medications.id, med.id), isNull(medications.deletedAt)))
+        .run();
+    }
+
+    const updatedPet = tx
+      .select()
+      .from(pets)
+      .where(and(eq(pets.id, petId), isNull(pets.deletedAt)))
+      .get();
+
+    if (!updatedPet) {
+      throw new Error('Failed to reload pet after memorial transition');
+    }
+
+    return {
+      pet: updatedPet,
+      stoppedMedicationCount: activeMeds.length,
+    };
+  });
 }
