@@ -126,6 +126,8 @@
     "importError": "CSV 파일을 읽지 못했어요.",
     "importMissingColumns": "필수 열(호흡수, 날짜)을 찾지 못했어요.",
     "importSummary": "추가 {{added}}건 · 중복 건너뜀 {{skipped}}건 · 오류 {{errors}}건",
+    "importSummaryWithRows": "추가 {{added}}건 · 중복 건너뜀 {{skipped}}건 · 오류 {{errors}}건 (행 {{rows}})",
+    "aboveShort": "초과",
     "memorialReadOnly": "추억 보관 모드에서는 기록 열람과 CSV 내보내기만 가능해요."
   },
   "csv": {

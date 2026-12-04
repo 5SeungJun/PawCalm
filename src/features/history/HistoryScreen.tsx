@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AppState,
   Pressable,
-  ScrollView,
+  SectionList,
+  type SectionListRenderItemInfo,
   StyleSheet,
   Text,
   View,
@@ -33,6 +34,11 @@ import { RecordRowItem } from './RecordRowItem';
 
 type PeriodKey = '7d' | '30d' | '90d' | 'all';
 
+interface DateSection {
+  dateKey: string;
+  data: SrrRecordRow[];
+}
+
 const PERIOD_OPTIONS: { key: PeriodKey; labelKey: string; days: number | null }[] = [
   { key: '7d', labelKey: 'history.period7d', days: 7 },
   { key: '30d', labelKey: 'history.period30d', days: 30 },
@@ -40,8 +46,11 @@ const PERIOD_OPTIONS: { key: PeriodKey; labelKey: string; days: number | null }[
   { key: 'all', labelKey: 'history.periodAll', days: null },
 ];
 
-const CHART_WIDTH = 640;
-const CHART_HEIGHT = 240;
+// Mobile-native logical viewport scale (eliminates 5px shrunken text & letterboxing)
+const CHART_WIDTH = 360;
+const CHART_HEIGHT = 196;
+const HALF_DAY_MS = 12 * 3_600_000;
+const ONE_DAY_MS = 24 * 3_600_000;
 
 function formatDateHeading(dateKey: string, locale: 'ko' | 'en'): string {
   const parts = dateKey.split('-');
@@ -91,7 +100,7 @@ export function HistoryScreen() {
       period === '90d' || period === 'all' ? 'daily' : 'raw';
 
     if (selectedOpt.days !== null) {
-      const from = nowMs - selectedOpt.days * 86_400_000;
+      const from = nowMs - selectedOpt.days * ONE_DAY_MS;
       const to = nowMs;
       const filtered = records.filter((r) => {
         const ms = Date.parse(r.measuredAt);
@@ -103,7 +112,7 @@ export function HistoryScreen() {
     if (records.length === 0) {
       return {
         filteredRecords: [],
-        range: { from: nowMs - 30 * 86_400_000, to: nowMs },
+        range: { from: nowMs - 30 * ONE_DAY_MS, to: nowMs },
         bucketMode: mode,
       };
     }
@@ -117,14 +126,46 @@ export function HistoryScreen() {
         if (ms > maxT) maxT = ms;
       }
     }
-    const from = Number.isFinite(minT) ? minT : nowMs - 30 * 86_400_000;
-    const to = Math.max(nowMs, Number.isFinite(maxT) ? maxT : nowMs);
+    let from = Number.isFinite(minT) ? minT : nowMs - 30 * ONE_DAY_MS;
+    let to = Math.max(nowMs, Number.isFinite(maxT) ? maxT : nowMs);
+
+    // Ensure at least a 24h span (±12h around midpoint) so single-point charts never collide with Y-axis
+    if (to - from < ONE_DAY_MS) {
+      const mid = Math.round((from + to) / 2);
+      from = mid - HALF_DAY_MS;
+      to = Math.max(to, mid + HALF_DAY_MS);
+    }
+
     return {
       filteredRecords: records,
       range: { from, to },
       bucketMode: mode,
     };
   }, [records, period, nowMs]);
+
+  const thresholdBpm = activePet?.alertThresholdBpm ?? 30;
+
+  const periodStats = useMemo(() => {
+    if (filteredRecords.length === 0) {
+      return null;
+    }
+    let sum = 0;
+    let min = Infinity;
+    let max = -Infinity;
+    let above = 0;
+    for (const r of filteredRecords) {
+      sum += r.bpm;
+      if (r.bpm < min) min = r.bpm;
+      if (r.bpm > max) max = r.bpm;
+      if (r.bpm > thresholdBpm) above += 1;
+    }
+    return {
+      avg: Math.round(sum / filteredRecords.length),
+      min,
+      max,
+      above,
+    };
+  }, [filteredRecords, thresholdBpm]);
 
   const allMarkers = useMemo(
     () =>
@@ -149,31 +190,33 @@ export function HistoryScreen() {
     return buildTrendSvg(points, markersInRange, {
       width: CHART_WIDTH,
       height: CHART_HEIGHT,
-      threshold: activePet?.alertThresholdBpm ?? 30,
+      threshold: thresholdBpm,
       range,
       bucketMode,
       theme: 'app-dark',
       locale,
       thresholdLabel: t('home.thresholdLineLabel', {
-        threshold: activePet?.alertThresholdBpm ?? 30,
+        threshold: thresholdBpm,
       }),
       emptyLabel: t('history.chartEmpty'),
     });
   }, [
     filteredRecords,
     markersInRange,
-    activePet?.alertThresholdBpm,
+    thresholdBpm,
     range,
     bucketMode,
     locale,
     t,
   ]);
 
-  const groupedByDate = useMemo(() => {
+  const sections = useMemo<DateSection[]>(() => {
     const groups = new Map<string, SrrRecordRow[]>();
     for (const rec of filteredRecords) {
       const ms = Date.parse(rec.measuredAt);
-      const key = Number.isFinite(ms) ? toLocalCalendarDateKey(ms) : rec.measuredAt.slice(0, 10);
+      const key = Number.isFinite(ms)
+        ? toLocalCalendarDateKey(ms)
+        : rec.measuredAt.slice(0, 10);
       const list = groups.get(key);
       if (list) {
         list.push(rec);
@@ -181,8 +224,51 @@ export function HistoryScreen() {
         groups.set(key, [rec]);
       }
     }
-    return [...groups.entries()];
+    return [...groups.entries()].map(([dateKey, data]) => ({ dateKey, data }));
   }, [filteredRecords]);
+
+  const isReadOnly = activePet?.isMemorial ?? false;
+
+  const handleDelete = useCallback(
+    (id: string) => {
+      if (isReadOnly) return;
+      softDeleteSrrRecord(id);
+    },
+    [isReadOnly],
+  );
+
+  const handleEdit = useCallback(
+    (id: string) => {
+      if (isReadOnly) return;
+      router.push(`/record/${id}` as Href);
+    },
+    [isReadOnly],
+  );
+
+  const renderRecordItem = useCallback(
+    ({ item }: SectionListRenderItemInfo<SrrRecordRow, DateSection>) => (
+      <View style={styles.itemRowWrap}>
+        <RecordRowItem
+          record={item}
+          thresholdBpm={thresholdBpm}
+          locale={locale}
+          isReadOnly={isReadOnly}
+          onEdit={handleEdit}
+          onDelete={handleDelete}
+        />
+      </View>
+    ),
+    [handleDelete, handleEdit, isReadOnly, locale, thresholdBpm],
+  );
+
+  const renderSectionHeader = useCallback(
+    ({ section }: { section: DateSection }) => (
+      <Text style={styles.dateHeading}>
+        {formatDateHeading(section.dateKey, locale)}
+      </Text>
+    ),
+    [locale],
+  );
 
   if (!activePet) {
     return (
@@ -193,8 +279,6 @@ export function HistoryScreen() {
       </SafeAreaView>
     );
   }
-
-  const isReadOnly = activePet.isMemorial;
 
   const handleExportCsv = async () => {
     if (busy) return;
@@ -241,13 +325,30 @@ export function HistoryScreen() {
         setStatusMessage(t('history.importMissingColumns'));
         return;
       }
-      setStatusMessage(
-        t('history.importSummary', {
-          added: picked.summary.added,
-          skipped: picked.summary.skippedDuplicate,
-          errors: picked.summary.errors.length,
-        }),
-      );
+      const { added, skippedDuplicate, errors } = picked.summary;
+      if (errors.length > 0) {
+        const rowPreview =
+          errors
+            .slice(0, 3)
+            .map((e) => e.rowNumber)
+            .join(', ') + (errors.length > 3 ? '…' : '');
+        setStatusMessage(
+          t('history.importSummaryWithRows', {
+            added,
+            skipped: skippedDuplicate,
+            errors: errors.length,
+            rows: rowPreview,
+          }),
+        );
+      } else {
+        setStatusMessage(
+          t('history.importSummary', {
+            added,
+            skipped: skippedDuplicate,
+            errors: 0,
+          }),
+        );
+      }
     } catch {
       setStatusMessage(t('history.importError'));
     } finally {
@@ -255,171 +356,188 @@ export function HistoryScreen() {
     }
   };
 
-  const handleDelete = (id: string) => {
-    if (isReadOnly) return;
-    softDeleteSrrRecord(id);
-  };
+  const listHeader = (
+    <View style={styles.headerStack}>
+      <View style={styles.headerRow}>
+        <Text style={styles.title}>{t('history.title')}</Text>
+        <Text style={styles.petName}>{activePet.name}</Text>
+      </View>
 
-  const handleEdit = (id: string) => {
-    if (isReadOnly) return;
-    router.push(`/record/${id}` as Href);
-  };
-
-  return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        <View style={styles.headerRow}>
-          <Text style={styles.title}>{t('history.title')}</Text>
-          <Text style={styles.petName}>{activePet.name}</Text>
+      {isReadOnly ? (
+        <View style={styles.memorialBanner}>
+          <Text style={styles.memorialText}>
+            {t('history.memorialReadOnly')}
+          </Text>
         </View>
+      ) : null}
 
-        {isReadOnly ? (
-          <View style={styles.memorialBanner}>
-            <Text style={styles.memorialText}>
-              {t('history.memorialReadOnly')}
-            </Text>
+      <View style={styles.periodBar}>
+        {PERIOD_OPTIONS.map((opt) => {
+          const selected = period === opt.key;
+          return (
+            <Pressable
+              key={opt.key}
+              accessibilityRole="button"
+              accessibilityState={{ selected }}
+              onPress={() => setPeriod(opt.key)}
+              style={[styles.periodBtn, selected && styles.periodBtnActive]}
+            >
+              <Text
+                style={[
+                  styles.periodText,
+                  selected && styles.periodTextActive,
+                ]}
+              >
+                {t(opt.labelKey)}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      <View style={styles.chartCard}>
+        {periodStats ? (
+          <View style={styles.periodStatsRow}>
+            <View style={styles.statPill}>
+              <Text style={styles.statLabel}>{t('home.avgLabel')}</Text>
+              <Text style={styles.statValue}>{periodStats.avg}</Text>
+            </View>
+            <View style={styles.statPill}>
+              <Text style={styles.statLabel}>{t('home.minLabel')}</Text>
+              <Text style={styles.statValue}>{periodStats.min}</Text>
+            </View>
+            <View style={styles.statPill}>
+              <Text style={styles.statLabel}>{t('home.maxLabel')}</Text>
+              <Text style={styles.statValue}>{periodStats.max}</Text>
+            </View>
+            <View style={styles.statPill}>
+              <Text style={styles.statLabel}>{t('history.aboveShort')}</Text>
+              <Text
+                style={[
+                  styles.statValue,
+                  periodStats.above > 0 && styles.statValueAbove,
+                ]}
+              >
+                {periodStats.above}
+              </Text>
+            </View>
           </View>
         ) : null}
 
-        <View style={styles.periodBar}>
-          {PERIOD_OPTIONS.map((opt) => {
-            const selected = period === opt.key;
-            return (
-              <Pressable
-                key={opt.key}
-                accessibilityRole="button"
-                accessibilityState={{ selected }}
-                onPress={() => setPeriod(opt.key)}
-                style={[styles.periodBtn, selected && styles.periodBtnActive]}
-              >
-                <Text
-                  style={[
-                    styles.periodText,
-                    selected && styles.periodTextActive,
-                  ]}
-                >
-                  {t(opt.labelKey)}
-                </Text>
-              </Pressable>
-            );
-          })}
+        <View style={styles.chartSvgWrap}>
+          <SvgXml xml={chartSvg} width="100%" height="100%" />
         </View>
 
-        <View style={styles.chartCard}>
-          <SvgXml xml={chartSvg} width="100%" height={220} />
-
-          {markersInRange.length > 0 ? (
-            <View style={styles.markersBox}>
-              <Text style={styles.markersTitle}>
-                {t('history.medMarkersTitle')}
+        {markersInRange.length > 0 ? (
+          <View style={styles.markersBox}>
+            <Text style={styles.markersTitle}>
+              {t('history.medMarkersTitle')}
+            </Text>
+            {markersInRange.map((marker, idx) => (
+              <Text key={`${marker.t}-${idx}`} style={styles.markerRow}>
+                {`${idx + 1}. ${formatDateHeading(toLocalCalendarDateKey(marker.t), locale)} · ${marker.label}`}
               </Text>
-              {markersInRange.map((marker, idx) => (
-                <Text key={`${marker.t}-${idx}`} style={styles.markerRow}>
-                  {`${idx + 1}. ${formatDateHeading(toLocalCalendarDateKey(marker.t), locale)} · ${marker.label}`}
-                </Text>
-              ))}
-            </View>
-          ) : null}
-        </View>
+            ))}
+          </View>
+        ) : null}
+      </View>
 
-        <View style={styles.actionsGrid}>
+      <View style={styles.actionsGrid}>
+        {!isReadOnly ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push('/record/new' as Href)}
+            style={styles.primaryAction}
+          >
+            <Ionicons
+              name="add-circle-outline"
+              size={18}
+              color={tokens.app.accentText}
+            />
+            <Text style={styles.primaryActionText}>
+              {t('history.addManualButton')}
+            </Text>
+          </Pressable>
+        ) : null}
+
+        <View style={styles.csvRow}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              void handleExportCsv();
+            }}
+            disabled={busy}
+            style={styles.secondaryAction}
+          >
+            <Ionicons
+              name="share-outline"
+              size={16}
+              color={tokens.app.textPrimary}
+            />
+            <Text style={styles.secondaryActionText}>
+              {t('history.exportCsvButton')}
+            </Text>
+          </Pressable>
+
           {!isReadOnly ? (
             <Pressable
               accessibilityRole="button"
-              onPress={() => router.push('/record/new' as Href)}
-              style={styles.primaryAction}
-            >
-              <Ionicons
-                name="add-circle-outline"
-                size={18}
-                color={tokens.app.accentText}
-              />
-              <Text style={styles.primaryActionText}>
-                {t('history.addManualButton')}
-              </Text>
-            </Pressable>
-          ) : null}
-
-          <View style={styles.csvRow}>
-            <Pressable
-              accessibilityRole="button"
               onPress={() => {
-                void handleExportCsv();
+                void handleImportCsv();
               }}
               disabled={busy}
               style={styles.secondaryAction}
             >
               <Ionicons
-                name="share-outline"
+                name="download-outline"
                 size={16}
                 color={tokens.app.textPrimary}
               />
               <Text style={styles.secondaryActionText}>
-                {t('history.exportCsvButton')}
+                {t('history.importCsvButton')}
               </Text>
             </Pressable>
-
-            {!isReadOnly ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  void handleImportCsv();
-                }}
-                disabled={busy}
-                style={styles.secondaryAction}
-              >
-                <Ionicons
-                  name="download-outline"
-                  size={16}
-                  color={tokens.app.textPrimary}
-                />
-                <Text style={styles.secondaryActionText}>
-                  {t('history.importCsvButton')}
-                </Text>
-              </Pressable>
-            ) : null}
-          </View>
+          ) : null}
         </View>
+      </View>
 
-        {statusMessage ? (
-          <View style={styles.statusBanner}>
-            <Text style={styles.statusText}>{statusMessage}</Text>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setStatusMessage(null)}
-              style={styles.statusClose}
-            >
-              <Ionicons name="close" size={16} color={tokens.app.textSecondary} />
-            </Pressable>
-          </View>
-        ) : null}
+      {statusMessage ? (
+        <View style={styles.statusBanner}>
+          <Text style={styles.statusText}>{statusMessage}</Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setStatusMessage(null)}
+            style={styles.statusClose}
+          >
+            <Ionicons name="close" size={16} color={tokens.app.textSecondary} />
+          </Pressable>
+        </View>
+      ) : null}
+    </View>
+  );
 
-        {groupedByDate.length === 0 ? (
-          <View style={styles.emptyCard}>
-            <Text style={styles.emptyTitle}>{t('history.emptyTitle')}</Text>
-            <Text style={styles.emptyBody}>{t('history.emptyBody')}</Text>
-          </View>
-        ) : (
-          groupedByDate.map(([dateKey, dayRecords]) => (
-            <View key={dateKey} style={styles.dateGroup}>
-              <Text style={styles.dateHeading}>
-                {formatDateHeading(dateKey, locale)}
-              </Text>
-              {dayRecords.map((rec) => (
-                <RecordRowItem
-                  key={rec.id}
-                  record={rec}
-                  thresholdBpm={activePet.alertThresholdBpm}
-                  locale={locale}
-                  isReadOnly={isReadOnly}
-                  onEdit={handleEdit}
-                  onDelete={handleDelete}
-                />
-              ))}
-            </View>
-          ))
-        )}
-      </ScrollView>
+  const emptyComponent = (
+    <View style={styles.emptyCard}>
+      <Text style={styles.emptyTitle}>{t('history.emptyTitle')}</Text>
+      <Text style={styles.emptyBody}>{t('history.emptyBody')}</Text>
+    </View>
+  );
+
+  return (
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <SectionList
+        sections={sections}
+        keyExtractor={(item) => item.id}
+        renderItem={renderRecordItem}
+        renderSectionHeader={renderSectionHeader}
+        ListHeaderComponent={listHeader}
+        ListEmptyComponent={emptyComponent}
+        stickySectionHeadersEnabled={false}
+        initialNumToRender={15}
+        maxToRenderPerBatch={15}
+        windowSize={7}
+        contentContainerStyle={styles.scrollContent}
+      />
     </SafeAreaView>
   );
 }
@@ -431,8 +549,11 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: tokens.spacing.lg,
-    gap: tokens.spacing.lg,
     paddingBottom: tokens.spacing.xxl,
+  },
+  headerStack: {
+    gap: tokens.spacing.lg,
+    marginBottom: tokens.spacing.md,
   },
   emptyCenter: {
     flex: 1,
@@ -501,6 +622,36 @@ const styles = StyleSheet.create({
     borderRadius: tokens.radius.lg,
     padding: tokens.spacing.sm,
     gap: tokens.spacing.sm,
+  },
+  periodStatsRow: {
+    flexDirection: 'row',
+    gap: tokens.spacing.xs,
+    paddingHorizontal: tokens.spacing.xs,
+    paddingTop: tokens.spacing.xs,
+  },
+  statPill: {
+    flex: 1,
+    backgroundColor: tokens.app.surfaceElevated,
+    borderRadius: tokens.radius.sm,
+    paddingVertical: 6,
+    alignItems: 'center',
+  },
+  statLabel: {
+    color: tokens.app.textMuted,
+    fontSize: tokens.typography.xs,
+  },
+  statValue: {
+    color: tokens.app.textPrimary,
+    fontSize: tokens.typography.md,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
+  statValueAbove: {
+    color: tokens.app.caution,
+  },
+  chartSvgWrap: {
+    width: '100%',
+    aspectRatio: CHART_WIDTH / CHART_HEIGHT,
   },
   markersBox: {
     borderTopWidth: 1,
@@ -599,12 +750,14 @@ const styles = StyleSheet.create({
     fontSize: tokens.typography.sm,
     lineHeight: 20,
   },
-  dateGroup: {
-    gap: tokens.spacing.sm,
-  },
   dateHeading: {
     color: tokens.app.textSecondary,
     fontSize: tokens.typography.xs,
     fontWeight: '700',
+    marginTop: tokens.spacing.md,
+    marginBottom: tokens.spacing.xs,
+  },
+  itemRowWrap: {
+    marginBottom: tokens.spacing.sm,
   },
 });

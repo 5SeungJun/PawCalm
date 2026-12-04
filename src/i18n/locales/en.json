@@ -126,6 +126,8 @@
     "importError": "Could not read the selected CSV file.",
     "importMissingColumns": "Required columns (BPM and Date) were not found.",
     "importSummary": "Added {{added}} · Skipped duplicates {{skipped}} · Errors {{errors}}",
+    "importSummaryWithRows": "Added {{added}} · Skipped duplicates {{skipped}} · Errors {{errors}} (rows {{rows}})",
+    "aboveShort": "Above",
     "memorialReadOnly": "In Memorial Mode, records are read-only and available for viewing or CSV export."
   },
   "csv": {

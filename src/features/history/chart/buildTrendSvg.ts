@@ -132,17 +132,21 @@ export function buildTrendSvg(
     );
   }
 
-  // X-axis date ticks (4 evenly spaced ticks)
+  // X-axis date ticks (up to 4 evenly spaced ticks, skipping adjacent duplicate dates)
   const tickCount = 4;
+  let prevTickLabel = '';
   for (let i = 0; i < tickCount; i += 1) {
     const ratio = i / (tickCount - 1);
     const t = Math.round(range.from + ratio * (range.to - range.from));
     const x = round1(plotLeft + ratio * plotW);
     const anchor = i === 0 ? 'start' : i === tickCount - 1 ? 'end' : 'middle';
-    const label = escapeXml(formatAxisDate(t, locale));
-    parts.push(
-      `<text x="${x}" y="${height - 8}" text-anchor="${anchor}" font-size="10" fill="${palette.axisText}">${label}</text>`,
-    );
+    const rawLabel = formatAxisDate(t, locale);
+    if (rawLabel && rawLabel !== prevTickLabel) {
+      prevTickLabel = rawLabel;
+      parts.push(
+        `<text x="${x}" y="${height - 8}" text-anchor="${anchor}" font-size="10" fill="${palette.axisText}">${escapeXml(rawLabel)}</text>`,
+      );
+    }
   }
 
   // Horizontal dashed threshold line

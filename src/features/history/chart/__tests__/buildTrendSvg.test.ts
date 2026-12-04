@@ -183,4 +183,25 @@ describe('buildTrendSvg', () => {
     expect(svg).toContain('data-role="point-above-peak"');
     expect(svg).toContain('data-role="trend-line"');
   });
+
+  it('suppresses duplicate adjacent X-axis date labels on narrow same-day ranges', () => {
+    const sameDayStart = new Date(2026, 11, 4, 9, 0, 0).getTime();
+    const sameDayEnd = new Date(2026, 11, 4, 15, 0, 0).getTime();
+    const svg = buildTrendSvg(
+      [{ t: new Date(2026, 11, 4, 12, 0, 0).getTime(), bpm: 24 }],
+      [],
+      {
+        width: 360,
+        height: 196,
+        threshold: 30,
+        range: { from: sameDayStart, to: sameDayEnd },
+        bucketMode: 'daily',
+        theme: 'app-dark',
+        locale: 'en',
+      },
+    );
+
+    const matches = svg.match(/>12\/4<\/text>/g) ?? [];
+    expect(matches).toHaveLength(1);
+  });
 });
