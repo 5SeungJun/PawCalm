@@ -121,12 +121,15 @@ describe('useMeasureSession hook (stale-closure protection & hardware bindings)'
       appStateListener?.('inactive');
     });
     expect(result.current.state).toEqual({ status: 'idle', duration: 15 });
+    expect(result.current.wasInterrupted).toBe(true);
 
-    // Run full 15s session to done
+    // Run full 15s session to done (next valid tap clears wasInterrupted)
     await act(async () => {
       clock = 1000;
       result.current.handleTouchStart(makeTouchEvent(200));
     });
+    expect(result.current.wasInterrupted).toBe(false);
+
     await act(async () => {
       clock = 16000;
       jest.advanceTimersByTime(100);
@@ -155,5 +158,38 @@ describe('useMeasureSession hook (stale-closure protection & hardware bindings)'
     });
     expect(result.current.state).toEqual({ status: 'idle', duration: 30 });
     expect(useAppPrefsStore.getState().defaultDuration).toBe(30);
+  });
+
+  it('cancels remaining Heavy done-pattern haptics immediately if user retries mid-pattern', async () => {
+    let clock = 0;
+    const { result } = await renderHook(() =>
+      useMeasureSession({
+        initialDuration: 15,
+        now: () => clock,
+        screenWidthOverride: 400,
+      }),
+    );
+
+    await act(async () => {
+      result.current.handleTouchStart(makeTouchEvent(200));
+    });
+    (Haptics.impactAsync as jest.Mock).mockClear();
+
+    await act(async () => {
+      clock = 15000;
+      jest.advanceTimersByTime(100);
+    });
+    // First Heavy haptic fired immediately upon reaching done
+    expect(Haptics.impactAsync).toHaveBeenCalledTimes(1);
+    expect(Haptics.impactAsync).toHaveBeenLastCalledWith('heavy');
+
+    // User immediately taps retry before 150ms sleep completes
+    await act(async () => {
+      result.current.retry();
+      jest.advanceTimersByTime(500);
+    });
+
+    // Remaining 2 Heavy pulses must NOT fire after retry
+    expect(Haptics.impactAsync).toHaveBeenCalledTimes(1);
   });
 });

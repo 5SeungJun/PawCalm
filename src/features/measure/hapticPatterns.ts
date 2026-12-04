@@ -6,6 +6,12 @@ function sleep(ms: number): Promise<void> {
   });
 }
 
+let patternEpoch = 0;
+
+export function cancelHapticPatterns(): void {
+  patternEpoch += 1;
+}
+
 export async function triggerTapHaptic(): Promise<void> {
   try {
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -15,8 +21,12 @@ export async function triggerTapHaptic(): Promise<void> {
 }
 
 export async function playDonePattern(): Promise<void> {
+  const activeEpoch = ++patternEpoch;
   try {
     for (let i = 0; i < 3; i += 1) {
+      if (activeEpoch !== patternEpoch) {
+        return;
+      }
       await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
       if (i < 2) {
         await sleep(150);

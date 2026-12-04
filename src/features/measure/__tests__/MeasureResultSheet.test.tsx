@@ -95,3 +95,71 @@ describe('MeasureResultSheet component', () => {
     });
   });
 });
+
+jest.mock('expo-router', () => ({
+  router: {
+    back: jest.fn(),
+    replace: jest.fn(),
+    push: jest.fn(),
+  },
+}));
+
+jest.mock('@/db/hooks/useActivePets', () => ({
+  useActivePets: () => ({
+    pets: [
+      {
+        id: 'pet-1',
+        groupId: null,
+        name: '보리',
+        species: 'dog',
+        alertThresholdBpm: 30,
+        isMemorial: false,
+        memorialAt: null,
+        createdAt: '2026-12-03T00:00:00.000Z',
+        updatedAt: '2026-12-03T00:00:00.000Z',
+        deletedAt: null,
+        isSynced: false,
+      },
+    ],
+    isLoaded: true,
+    error: undefined,
+  }),
+}));
+
+describe('MeasureScreen inline dark discard bar (AC-M9 — no OS Alert)', () => {
+  it('shows inline dark confirmation instead of OS Alert.alert when closing in done state', async () => {
+    const { Alert } = require('react-native');
+    const alertSpy = jest.spyOn(Alert, 'alert');
+    const { router } = require('expo-router');
+    const { MeasureScreen } = require('../MeasureScreen');
+    const measureHook = require('../useMeasureSession');
+
+    jest.spyOn(measureHook, 'useMeasureSession').mockReturnValue({
+      state: { status: 'done', duration: 30, count: 12, bpm: 24 },
+      progress: 1,
+      remainingSec: 0,
+      wasInterrupted: false,
+      handleTouchStart: jest.fn(),
+      handleTapZoneLayout: jest.fn(),
+      setDuration: jest.fn(),
+      reset: jest.fn(),
+      retry: jest.fn(),
+      retry30s: jest.fn(),
+    });
+
+    await render(
+      <I18nextProvider i18n={i18n}>
+        <MeasureScreen />
+      </I18nextProvider>,
+    );
+
+    await fireEvent.press(screen.getByText('닫기'));
+    expect(alertSpy).not.toHaveBeenCalled();
+    expect(screen.getByText('측정 결과를 닫을까요?')).toBeTruthy();
+
+    await fireEvent.press(screen.getByText('저장 안 함'));
+    expect(router.back).toHaveBeenCalled();
+
+    jest.restoreAllMocks();
+  });
+});

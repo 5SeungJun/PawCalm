@@ -62,7 +62,7 @@ export function OnboardingScreen() {
     <SafeAreaView style={styles.safeArea}>
       <KeyboardAvoidingView
         style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <ScrollView
           contentContainerStyle={styles.scrollContent}
@@ -85,6 +85,11 @@ export function OnboardingScreen() {
               placeholderTextColor={tokens.app.textMuted}
               maxLength={MAX_NAME_LEN}
               returnKeyType="done"
+              onSubmitEditing={() => {
+                if (name.trim().length > 0) {
+                  handleSubmit();
+                }
+              }}
               style={styles.input}
               accessibilityLabel={t('onboarding.nameLabel')}
             />

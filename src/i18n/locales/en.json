@@ -55,6 +55,7 @@
   },
   "measure": {
     "breathHint": "Tap once per full rise and fall of the chest.",
+    "interruptedHint": "Count was reset due to screen interruption. Tap to start again.",
     "tapAreaLabel": "Full-screen tap counter. Current count {{count}}.",
     "tapReady": "Tap anywhere to start",
     "remainingSeconds": "{{sec}}s left",

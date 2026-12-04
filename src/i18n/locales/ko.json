@@ -55,6 +55,7 @@
   },
   "measure": {
     "breathHint": "가슴이 한 번 오르내릴 때마다 1회 탭하세요.",
+    "interruptedHint": "화면 전환으로 측정이 초기화되었어요. 다시 탭해 시작하세요.",
     "tapAreaLabel": "화면 전체 탭 영역. 현재 {{count}}회.",
     "tapReady": "첫 탭으로 측정 시작",
     "remainingSeconds": "{{sec}}초 남음",

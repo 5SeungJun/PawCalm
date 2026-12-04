@@ -14,9 +14,12 @@ import { TodayMedsMini } from './TodayMedsMini';
 
 export function HomeScreen() {
   const { t } = useTranslation();
-  const { pets } = useActivePets();
+  const { pets, isLoaded, error } = useActivePets();
   const storedPetId = useAppPrefsStore((s) => s.activePetId);
   const setActivePetId = useAppPrefsStore((s) => s.setActivePetId);
+  const setOnboardingCompleted = useAppPrefsStore(
+    (s) => s.setOnboardingCompleted,
+  );
 
   const activePet = pets.find((p) => p.id === storedPetId) ?? pets[0] ?? null;
 
@@ -25,6 +28,14 @@ export function HomeScreen() {
       setActivePetId(activePet.id);
     }
   }, [activePet, storedPetId, setActivePetId]);
+
+  useEffect(() => {
+    if (isLoaded && !error && pets.length === 0) {
+      setActivePetId(null);
+      setOnboardingCompleted(false);
+      router.replace('/onboarding');
+    }
+  }, [error, isLoaded, pets.length, setActivePetId, setOnboardingCompleted]);
 
   const summary = usePet7DaySummary(
     activePet?.id ?? null,

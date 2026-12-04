@@ -10,6 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import { CONTEXT_TAGS, type ContextTag } from '@/db/schema';
 import { ACVIM_REFERENCE_URL } from '@/i18n';
@@ -66,7 +67,7 @@ export function MeasureResultSheet({
   return (
     <KeyboardAvoidingView
       style={styles.flex}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <ScrollView
         contentContainerStyle={styles.scrollContent}
@@ -89,6 +90,20 @@ export function MeasureResultSheet({
               isAboveThreshold ? styles.aboveBanner : styles.withinBanner,
             ]}
           >
+            <Ionicons
+              name={
+                isAboveThreshold
+                  ? 'alert-circle-outline'
+                  : 'checkmark-circle-outline'
+              }
+              size={18}
+              color={
+                isAboveThreshold
+                  ? tokens.measure.aboveText
+                  : tokens.measure.withinText
+              }
+              style={styles.statusIcon}
+            />
             <Text
               style={[
                 styles.statusText,
@@ -223,9 +238,15 @@ const styles = StyleSheet.create({
     fontSize: tokens.typography.sm,
   },
   statusBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: tokens.spacing.sm,
     borderWidth: 1,
     borderRadius: tokens.radius.md,
     padding: tokens.spacing.md,
+  },
+  statusIcon: {
+    marginTop: 1,
   },
   withinBanner: {
     backgroundColor: tokens.measure.withinBg,
@@ -236,6 +257,7 @@ const styles = StyleSheet.create({
     borderColor: tokens.measure.aboveBorder,
   },
   statusText: {
+    flex: 1,
     fontSize: tokens.typography.sm,
     lineHeight: 20,
   },

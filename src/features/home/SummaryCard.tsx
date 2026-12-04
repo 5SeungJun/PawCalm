@@ -1,4 +1,5 @@
 import { StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useTranslation } from 'react-i18next';
 import type { Srr7DaySummary } from '@/db/repositories/srrRepo';
 import { tokens } from '@/theme/tokens';
@@ -69,12 +70,18 @@ export function SummaryCard({ summary, thresholdBpm }: SummaryCardProps) {
         />
         <View style={styles.barsRow}>
           {summary.recentPoints.map((pt) => {
-            const height = Math.max(
-              6,
-              Math.round((pt.bpm / maxScale) * SPARKLINE_HEIGHT),
+            const maxBarHeight = pt.isAboveThreshold
+              ? SPARKLINE_HEIGHT - 10
+              : SPARKLINE_HEIGHT;
+            const height = Math.min(
+              maxBarHeight,
+              Math.max(6, Math.round((pt.bpm / maxScale) * SPARKLINE_HEIGHT)),
             );
             return (
               <View key={pt.id} style={styles.barColumn}>
+                {pt.isAboveThreshold ? (
+                  <View style={styles.diamondMarker} />
+                ) : null}
                 <View
                   style={[
                     styles.bar,
@@ -90,6 +97,11 @@ export function SummaryCard({ summary, thresholdBpm }: SummaryCardProps) {
 
       {summary.aboveThresholdCount > 0 ? (
         <View style={styles.aboveBanner}>
+          <Ionicons
+            name="alert-circle-outline"
+            size={16}
+            color={tokens.app.caution}
+          />
           <Text style={styles.aboveText}>
             {t('home.aboveCount', { count: summary.aboveThresholdCount })}
           </Text>
@@ -185,6 +197,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     height: SPARKLINE_HEIGHT,
   },
+  diamondMarker: {
+    width: 6,
+    height: 6,
+    backgroundColor: tokens.app.caution,
+    transform: [{ rotate: '45deg' }],
+    marginBottom: 4,
+  },
   bar: {
     width: '100%',
     maxWidth: 14,
@@ -197,6 +216,9 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.app.caution,
   },
   aboveBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spacing.sm,
     backgroundColor: tokens.app.cautionBg,
     borderColor: tokens.app.cautionBorder,
     borderWidth: 1,

@@ -1,12 +1,5 @@
-import { useCallback, useEffect } from 'react';
-import {
-  Alert,
-  BackHandler,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { router } from 'expo-router';
@@ -16,6 +9,7 @@ import { createSrrRecord } from '@/db/repositories/srrRepo';
 import { useAppPrefsStore } from '@/stores/useAppPrefsStore';
 import { tokens } from '@/theme/tokens';
 import { DURATION_OPTIONS, multiplierOf } from './bpm';
+import { cancelHapticPatterns } from './hapticPatterns';
 import {
   MeasureResultSheet,
   type MeasureResultSavePayload,
@@ -24,17 +18,33 @@ import { useMeasureSession } from './useMeasureSession';
 
 export function MeasureScreen() {
   const { t } = useTranslation();
-  const { pets } = useActivePets();
+  const { pets, isLoaded, error } = useActivePets();
   const activePetId = useAppPrefsStore((s) => s.activePetId);
   const displayName = useAppPrefsStore((s) => s.displayName);
+  const [confirmingDiscard, setConfirmingDiscard] = useState(false);
 
   const activePet = pets.find((p) => p.id === activePetId) ?? pets[0] ?? null;
+
+  useEffect(() => {
+    if (!isLoaded || error) {
+      return;
+    }
+    if (!activePet) {
+      router.replace('/onboarding');
+      return;
+    }
+    if (activePet.isMemorial) {
+      router.replace('/(tabs)');
+    }
+  }, [activePet, error, isLoaded]);
 
   const {
     state,
     progress,
     remainingSec,
+    wasInterrupted,
     handleTouchStart,
+    handleTapZoneLayout,
     setDuration,
     reset,
     retry,
@@ -43,18 +53,28 @@ export function MeasureScreen() {
 
   const handleClose = useCallback(() => {
     if (state.status === 'done') {
-      Alert.alert(t('measure.discardTitle'), t('measure.discardMessage'), [
-        { text: t('measure.keepEditing'), style: 'cancel' },
-        {
-          text: t('measure.discardConfirm'),
-          style: 'destructive',
-          onPress: () => router.back(),
-        },
-      ]);
+      setConfirmingDiscard(true);
       return;
     }
+    cancelHapticPatterns();
     router.back();
-  }, [state.status, t]);
+  }, [state.status]);
+
+  const handleConfirmDiscard = useCallback(() => {
+    cancelHapticPatterns();
+    setConfirmingDiscard(false);
+    router.back();
+  }, []);
+
+  const handleRetry = useCallback(() => {
+    setConfirmingDiscard(false);
+    retry();
+  }, [retry]);
+
+  const handleRetry30s = useCallback(() => {
+    setConfirmingDiscard(false);
+    retry30s();
+  }, [retry30s]);
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -67,9 +87,10 @@ export function MeasureScreen() {
   }, [handleClose]);
 
   const handleSave = (payload: MeasureResultSavePayload) => {
-    if (!activePet || state.status !== 'done') {
+    if (!activePet || activePet.isMemorial || state.status !== 'done') {
       return;
     }
+    cancelHapticPatterns();
     createSrrRecord({
       petId: activePet.id,
       bpm: state.bpm,
@@ -134,6 +155,35 @@ export function MeasureScreen() {
         )}
       </View>
 
+      {state.status === 'done' && confirmingDiscard ? (
+        <View style={styles.discardBanner}>
+          <View style={styles.discardCopy}>
+            <Text style={styles.discardTitle}>{t('measure.discardTitle')}</Text>
+            <Text style={styles.discardMessage}>
+              {t('measure.discardMessage')}
+            </Text>
+          </View>
+          <View style={styles.discardActions}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setConfirmingDiscard(false)}
+              style={styles.keepButton}
+            >
+              <Text style={styles.keepText}>{t('measure.keepEditing')}</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={handleConfirmDiscard}
+              style={styles.discardConfirmButton}
+            >
+              <Text style={styles.discardConfirmText}>
+                {t('measure.discardConfirm')}
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
+
       {state.status === 'done' ? (
         <MeasureResultSheet
           bpm={state.bpm}
@@ -141,40 +191,41 @@ export function MeasureScreen() {
           duration={state.duration}
           thresholdBpm={activePet?.alertThresholdBpm ?? 30}
           onSave={handleSave}
-          onRetry={retry}
-          onRetry30s={retry30s}
+          onRetry={handleRetry}
+          onRetry30s={handleRetry30s}
         />
       ) : (
         <>
-          <View style={styles.deadZoneOuter}>
-            <View
-              style={styles.tapZoneInner}
-              onTouchStart={handleTouchStart}
-              accessible
-              accessibilityRole="button"
-              accessibilityLabel={t('measure.tapAreaLabel', { count })}
-            >
-              <View style={styles.centerContent} pointerEvents="none">
-                <Text style={styles.counter}>{count}</Text>
+          <View
+            style={styles.tapZone}
+            onLayout={handleTapZoneLayout}
+            onTouchStart={handleTouchStart}
+            accessible
+            accessibilityRole="button"
+            accessibilityLabel={t('measure.tapAreaLabel', { count })}
+          >
+            <View style={styles.centerContent} pointerEvents="none">
+              <Text style={styles.counter}>{count}</Text>
 
-                <View style={styles.progressTrack}>
-                  <View
-                    style={[styles.progressFill, { width: progressWidthPct }]}
-                  />
-                </View>
-
-                <Text style={styles.timerText}>
-                  {state.status === 'idle'
-                    ? t('measure.tapReady')
-                    : t('measure.remainingSeconds', { sec: remainingSec })}
-                </Text>
-
-                {state.status === 'idle' ? (
-                  <Text style={styles.breathHint}>
-                    {t('measure.breathHint')}
-                  </Text>
-                ) : null}
+              <View style={styles.progressTrack}>
+                <View
+                  style={[styles.progressFill, { width: progressWidthPct }]}
+                />
               </View>
+
+              <Text style={styles.timerText}>
+                {state.status === 'idle'
+                  ? t('measure.tapReady')
+                  : t('measure.remainingSeconds', { sec: remainingSec })}
+              </Text>
+
+              {state.status === 'idle' ? (
+                <Text style={styles.breathHint}>
+                  {wasInterrupted
+                    ? t('measure.interruptedHint')
+                    : t('measure.breathHint')}
+                </Text>
+              ) : null}
             </View>
           </View>
 
@@ -243,13 +294,65 @@ const styles = StyleSheet.create({
   durationTextActive: {
     color: tokens.measure.counter,
   },
-  deadZoneOuter: {
+  discardBanner: {
+    marginHorizontal: tokens.spacing.lg,
+    marginTop: tokens.spacing.xs,
+    padding: tokens.spacing.md,
+    backgroundColor: tokens.measure.secondaryCtaBg,
+    borderColor: tokens.measure.secondaryCtaBorder,
+    borderWidth: 1,
+    borderRadius: tokens.radius.lg,
+    gap: tokens.spacing.sm,
+  },
+  discardCopy: {
+    gap: 2,
+  },
+  discardTitle: {
+    color: tokens.measure.counter,
+    fontSize: tokens.typography.sm,
+    fontWeight: '600',
+  },
+  discardMessage: {
+    color: tokens.measure.secondary,
+    fontSize: tokens.typography.xs,
+  },
+  discardActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: tokens.spacing.sm,
+  },
+  keepButton: {
+    minHeight: tokens.touchTarget.min,
+    paddingHorizontal: tokens.spacing.md,
+    borderRadius: tokens.radius.md,
+    borderWidth: 1,
+    borderColor: tokens.measure.secondaryCtaBorder,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  keepText: {
+    color: tokens.measure.counter,
+    fontSize: tokens.typography.sm,
+    fontWeight: '600',
+  },
+  discardConfirmButton: {
+    minHeight: tokens.touchTarget.min,
+    paddingHorizontal: tokens.spacing.md,
+    borderRadius: tokens.radius.md,
+    backgroundColor: tokens.measure.aboveBg,
+    borderWidth: 1,
+    borderColor: tokens.measure.aboveBorder,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  discardConfirmText: {
+    color: tokens.measure.aboveText,
+    fontSize: tokens.typography.sm,
+    fontWeight: '600',
+  },
+  tapZone: {
     flex: 1,
     backgroundColor: tokens.measure.bg,
-    paddingHorizontal: tokens.touchTarget.measureDeadZone,
-  },
-  tapZoneInner: {
-    flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -257,7 +360,7 @@ const styles = StyleSheet.create({
     width: '100%',
     alignItems: 'center',
     gap: tokens.spacing.lg,
-    paddingHorizontal: tokens.spacing.lg,
+    paddingHorizontal: tokens.spacing.xl,
   },
   counter: {
     color: tokens.measure.counter,
