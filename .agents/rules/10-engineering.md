@@ -35,5 +35,6 @@
 
 ## Git
 - Conventional commits (`feat:`, `fix:`, `docs:`, `test:`, `chore:`).
+- Keep commits small, focused, and atomic (one logical change/module/task item per commit; avoid bundling unrelated files or an entire Phase into a single large commit).
 - Always work on a feature branch (e.g. `docs/phase-0-design`, `feat/phase-1-core`), push to that branch, and open a Pull Request to `main`.
 - Never push directly to `main` and never force-push `main`.
