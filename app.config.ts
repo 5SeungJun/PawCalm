@@ -18,6 +18,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   android: {
     package: 'com.pawcalm.app',
     backgroundColor: '#000000',
+    softwareKeyboardLayoutMode: 'resize',
     adaptiveIcon: {
       foregroundImage: './assets/android-icon-foreground.png',
       backgroundImage: './assets/android-icon-background.png',
@@ -33,7 +34,8 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     'expo-router',
     'expo-sqlite',
     'expo-localization',
-    'expo-status-bar',
+    'expo-font',
+    'expo-asset',
     [
       'expo-splash-screen',
       {

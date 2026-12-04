@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -17,6 +17,7 @@ export default function RootLayout() {
   const { success, error } = useDbMigrations();
   const hasHydrated = useAppPrefsStore((s) => s._hasHydrated);
   const localeOverride = useAppPrefsStore((s) => s.localeOverride);
+  const [i18nReady, setI18nReady] = useState(false);
 
   useEffect(() => {
     void SystemUI.setBackgroundColorAsync(tokens.measure.bg).catch(
@@ -25,12 +26,21 @@ export default function RootLayout() {
   }, []);
 
   useEffect(() => {
-    if (hasHydrated) {
-      void initI18n(localeOverride);
+    if (!hasHydrated) {
+      return;
     }
+    let cancelled = false;
+    void initI18n(localeOverride).finally(() => {
+      if (!cancelled) {
+        setI18nReady(true);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [hasHydrated, localeOverride]);
 
-  const isBootReady = hasHydrated && (success || Boolean(error));
+  const isBootReady = hasHydrated && i18nReady && (success || Boolean(error));
 
   useEffect(() => {
     if (isBootReady) {
