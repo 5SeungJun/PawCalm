@@ -1,0 +1,113 @@
+{
+  "common": {
+    "appName": "PawCalm",
+    "dog": "Dog",
+    "cat": "Cat",
+    "bpmUnit": "BPM",
+    "secondsShort": "{{sec}}s",
+    "cancel": "Cancel",
+    "close": "Close",
+    "save": "Save",
+    "ok": "OK",
+    "error": "Error",
+    "loading": "Loading..."
+  },
+  "tabs": {
+    "home": "Home",
+    "history": "History",
+    "care": "Care",
+    "settings": "Settings"
+  },
+  "onboarding": {
+    "title": "Your Pet's Profile",
+    "subtitle": "Start logging sleeping breathing counts right away—no sign-up required.",
+    "nameLabel": "Pet name",
+    "namePlaceholder": "e.g., Mochi",
+    "nameRequired": "Please enter your pet's name.",
+    "nameTooLong": "Please keep the name within 20 characters.",
+    "speciesLabel": "Species",
+    "thresholdLabel": "Veterinarian-advised threshold (BPM)",
+    "thresholdHint": "Please set the threshold together with your veterinarian.",
+    "decreaseThreshold": "Decrease threshold",
+    "increaseThreshold": "Increase threshold",
+    "submit": "Start Tracking"
+  },
+  "home": {
+    "memorialBadge": "Memorial Archive",
+    "memorialNotice": "This pet is in Memorial Mode. Records remain saved as a read-only archive and can still be exported.",
+    "addPet": "Add pet",
+    "proMultiPetTitle": "Multiple Pets (Pro)",
+    "proMultiPetMessage": "The free tier tracks 1 active pet. Multi-pet tracking arrives with Pro in Phase 4.",
+    "summaryTitle": "7-Day Breathing Summary",
+    "emptySummaryTitle": "No recordings yet",
+    "emptySummaryBody": "When your pet is fast asleep, tap below to take your first count.",
+    "avgLabel": "Avg",
+    "minLabel": "Min",
+    "maxLabel": "Max",
+    "countLabel": "Logs",
+    "thresholdLineLabel": "Ref {{threshold}}",
+    "aboveCount": "{{count}} readings above threshold in the last 7 days",
+    "todayMedsTitle": "Today's Medications",
+    "todayMedsEmpty": "No medication reminders yet.",
+    "todayMedsLink": "Set up in Care tab",
+    "startMeasureCta": "Start Breathing Count",
+    "viewHistoryCta": "View History"
+  },
+  "measure": {
+    "breathHint": "Tap once per full rise and fall of the chest.",
+    "tapAreaLabel": "Full-screen tap counter. Current count {{count}}.",
+    "tapReady": "Tap anywhere to start",
+    "remainingSeconds": "{{sec}}s left",
+    "durationOption": "{{sec}}s (×{{mult}})",
+    "reset": "Reset",
+    "close": "Close",
+    "discardTitle": "Discard this count?",
+    "discardMessage": "Your unsaved breathing count will be discarded.",
+    "discardConfirm": "Discard",
+    "keepEditing": "Keep Viewing"
+  },
+  "result": {
+    "title": "Count Complete",
+    "formula": "{{taps}} taps × {{multiplier}} ({{sec}}s)",
+    "withinThreshold": "This is within your set threshold ({{threshold}} BPM).",
+    "aboveThreshold": "This is above your set threshold ({{threshold}} BPM). Consider re-measuring after 10 minutes of rest, or consulting your veterinarian.",
+    "retry30s": "Re-measure with 30s mode",
+    "tagsLabel": "Context tags (optional)",
+    "memoLabel": "One-line note (optional)",
+    "memoPlaceholder": "e.g., deep sleep, warm room",
+    "saveButton": "Save Record",
+    "remeasureButton": "Count Again"
+  },
+  "tags": {
+    "deep_sleep": "Deep sleep",
+    "light_sleep": "Light sleep",
+    "hot_room": "Warm room",
+    "med_change": "Med change",
+    "cough": "Cough / gag"
+  },
+  "recovery": {
+    "title": "Database Update Needs Attention",
+    "subtitle": "An issue occurred while updating the local database. You can export your existing records to CSV right now so nothing is lost.",
+    "exportButton": "Recovery CSV Export",
+    "emptyCsv": "No records were found to export.",
+    "exportError": "Could not export the CSV file."
+  },
+  "placeholders": {
+    "historyTitle": "History & Reports",
+    "historyDesc": "Trend charts, manual entry, and CSV/PDF export arrive in Phases 2–3.",
+    "careTitle": "Medications & Family",
+    "careDesc": "Medication schedules, local reminders, and family sharing arrive in Phases 3–4.",
+    "settingsTitle": "Settings",
+    "settingsDesc": "Pet management, display name, language, Memorial Mode, and backups arrive in Phase 3."
+  },
+  "notif": {
+    "medTitle": "{{petName}} Medication Reminder",
+    "medBody": "Time for {{medName}} {{dosage}}."
+  },
+  "legal": {
+    "referenceSource": "Reference: ACVIM Consensus Guidelines (sleeping respiratory rate < 30 breaths/min reference; confirm your pet's threshold with your veterinarian)",
+    "referenceLinkHint": "View ACVIM Reference",
+    "disclaimerShort": "Owner-recorded counts · Not a medical device · Ref: ACVIM Guidelines · Please review with your veterinarian",
+    "disclaimerFull": "PawCalm is a tool for recording and organizing breathing counts you take yourself. It is not a medical device and does not replace veterinary judgment. Always consult your veterinarian about your pet's health and threshold."
+  }
+}

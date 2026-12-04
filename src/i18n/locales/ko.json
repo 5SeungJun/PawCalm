@@ -1,0 +1,113 @@
+{
+  "common": {
+    "appName": "PawCalm",
+    "dog": "강아지",
+    "cat": "고양이",
+    "bpmUnit": "BPM",
+    "secondsShort": "{{sec}}초",
+    "cancel": "취소",
+    "close": "닫기",
+    "save": "저장",
+    "ok": "확인",
+    "error": "오류",
+    "loading": "불러오는 중..."
+  },
+  "tabs": {
+    "home": "홈",
+    "history": "기록",
+    "care": "투약 · 가족",
+    "settings": "설정"
+  },
+  "onboarding": {
+    "title": "반려동물 기본 정보",
+    "subtitle": "로그인 없이 바로 수면 호흡수를 기록할 수 있어요.",
+    "nameLabel": "반려동물 이름",
+    "namePlaceholder": "예: 보리",
+    "nameRequired": "반려동물 이름을 입력해 주세요.",
+    "nameTooLong": "이름은 20자 이내로 입력해 주세요.",
+    "speciesLabel": "종류",
+    "thresholdLabel": "수의사 권장 기준 호흡수 (BPM)",
+    "thresholdHint": "기준치는 담당 수의사와 상의해 정하세요.",
+    "decreaseThreshold": "기준치 낮추기",
+    "increaseThreshold": "기준치 높이기",
+    "submit": "기록 시작하기"
+  },
+  "home": {
+    "memorialBadge": "추억 보관함",
+    "memorialNotice": "이 반려동물은 추억 보관 모드로 전환되어 기록 열람과 내보내기만 가능해요.",
+    "addPet": "반려동물 추가",
+    "proMultiPetTitle": "여러 반려동물 관리 (Pro)",
+    "proMultiPetMessage": "무료 버전에서는 1마리를 기록할 수 있어요. 다견·다묘 동시 관리는 Phase 4 Pro에서 지원됩니다.",
+    "summaryTitle": "최근 7일 호흡수 요약",
+    "emptySummaryTitle": "아직 측정 기록이 없어요",
+    "emptySummaryBody": "아이가 편안히 잠들었을 때 아래 버튼을 눌러 첫 호흡수를 재어 보세요.",
+    "avgLabel": "평균",
+    "minLabel": "최저",
+    "maxLabel": "최고",
+    "countLabel": "측정 수",
+    "thresholdLineLabel": "기준 {{threshold}}",
+    "aboveCount": "최근 7일 중 기준치 초과 {{count}}회",
+    "todayMedsTitle": "오늘의 투약 체크",
+    "todayMedsEmpty": "등록된 투약 알림이 없어요.",
+    "todayMedsLink": "투약 탭에서 등록하기",
+    "startMeasureCta": "호흡수 측정 시작",
+    "viewHistoryCta": "기록 보러 가기"
+  },
+  "measure": {
+    "breathHint": "가슴이 한 번 오르내릴 때마다 1회 탭하세요.",
+    "tapAreaLabel": "화면 전체 탭 영역. 현재 {{count}}회.",
+    "tapReady": "첫 탭으로 측정 시작",
+    "remainingSeconds": "{{sec}}초 남음",
+    "durationOption": "{{sec}}초 (×{{mult}})",
+    "reset": "리셋",
+    "close": "닫기",
+    "discardTitle": "측정 결과를 닫을까요?",
+    "discardMessage": "저장하지 않은 측정 기록이 사라집니다.",
+    "discardConfirm": "저장 안 함",
+    "keepEditing": "계속 보기"
+  },
+  "result": {
+    "title": "측정 완료",
+    "formula": "{{taps}}회 × {{multiplier}} ({{sec}}초)",
+    "withinThreshold": "설정한 기준치({{threshold}} BPM) 이내입니다.",
+    "aboveThreshold": "설정한 기준치({{threshold}} BPM)를 초과했습니다. 10분 뒤 안정 상태에서 재측정하거나 담당 수의사 문의를 고려해 보세요.",
+    "retry30s": "30초 모드로 다시 측정",
+    "tagsLabel": "상황 태그 (선택)",
+    "memoLabel": "한 줄 메모 (선택)",
+    "memoPlaceholder": "예: 깊은 잠, 난방 켠 직후",
+    "saveButton": "기록 저장",
+    "remeasureButton": "재측정"
+  },
+  "tags": {
+    "deep_sleep": "깊은 수면",
+    "light_sleep": "얕은 잠",
+    "hot_room": "더운 실내",
+    "med_change": "약 변경",
+    "cough": "기침/캑캑거림"
+  },
+  "recovery": {
+    "title": "데이터베이스 업그레이드 확인 필요",
+    "subtitle": "로컬 데이터베이스 마이그레이션 중 문제가 발생했습니다. 기존 기록을 손실 없이 백업할 수 있도록 CSV 내보내기를 지원합니다.",
+    "exportButton": "복구용 CSV 내보내기",
+    "emptyCsv": "내보낼 수 있는 기록이 없습니다.",
+    "exportError": "CSV 파일을 내보내지 못했습니다."
+  },
+  "placeholders": {
+    "historyTitle": "히스토리 & 리포트",
+    "historyDesc": "기간별 추이 그래프, 과거 기록 입력, CSV/PDF 내보내기는 Phase 2~3에서 추가됩니다.",
+    "careTitle": "투약 · 가족 공유",
+    "careDesc": "투약 스케줄, 로컬 알림, 가족 케어 그룹은 Phase 3~4에서 추가됩니다.",
+    "settingsTitle": "설정",
+    "settingsDesc": "반려동물 관리, 표시 이름, 언어, 무지개다리 모드와 데이터 관리는 Phase 3에서 추가됩니다."
+  },
+  "notif": {
+    "medTitle": "{{petName}} 투약 알림",
+    "medBody": "{{medName}} {{dosage}} 복용 시간이에요."
+  },
+  "legal": {
+    "referenceSource": "참고 문헌: ACVIM 합의 가이드라인(안정·수면 시 호흡수 분당 30회 미만 기준 참고, 개별 기준치는 담당 수의사와 상의)",
+    "referenceLinkHint": "ACVIM 원문 보기",
+    "disclaimerShort": "보호자 직접 측정 기록 · 의료기기 아님 · 참고: ACVIM Guidelines · 해석은 담당 수의사와 상의하세요",
+    "disclaimerFull": "PawCalm은 보호자가 직접 센 호흡수를 기록하고 정리하는 도구이며, 의료기기가 아니고 수의학적 판단을 대신하지 않습니다. 반려동물의 건강 상태와 기준치는 반드시 담당 수의사와 상의하세요."
+  }
+}
