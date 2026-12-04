@@ -11,12 +11,12 @@
 - Locale files: `src/i18n/locales/ko.json`, `src/i18n/locales/en.json`. Both MUST have identical key sets — enforced by a Jest test (`i18n.keys.test.ts`).
 - Device locale via `expo-localization`; fallback `en`. Korean device → `ko`.
 - Interpolation for numbers/units (`{{bpm}}`, `{{threshold}}`). Dates/times formatted with `Intl.DateTimeFormat` for the active locale.
-- Any new user-facing copy MUST be checked against the forbidden medical wording list in `00-non-negotiables.md` (R3) in BOTH languages.
+- Any new user-facing copy MUST be checked against the single shared forbidden medical wording list (`src/i18n/forbiddenWords.ts`, matching `00-non-negotiables.md` R3) in BOTH languages.
 
 ## Architecture
 - Feature-First structure (see `docs/ARCHITECTURE.md`). `app/` (expo-router) contains thin route files only; logic lives in `src/features/<feature>/`.
-- Layering: UI → zustand store / hooks → repository (`src/db/repositories`) → Drizzle/SQLite (and Supabase in Phase 4). UI MUST NOT import Drizzle directly.
-- Pure, framework-free functions for anything testable: BPM calculation, tap gate (debounce), timer math, CSV build/parse, SVG chart builder, sync merge.
+- Layering: UI → `useAppPrefsStore` / hooks → repository (`src/db/repositories`) → Drizzle/SQLite (and Supabase in Phase 4). UI MUST NOT import Drizzle directly.
+- Pure, framework-free functions for anything testable: BPM calculation, measurement state machine (including 300 ms tap gate & timer math), daily bucket aggregation, CSV build/parse, SVG chart builder, sync merge.
 - Pro gating ONLY through `useEntitlements()` / `entitlements.ts`. Never scatter `isPro` checks.
 
 ## Styling
@@ -26,7 +26,7 @@
 
 ## Testing
 - `jest` (`jest-expo` preset) + `@testing-library/react-native`.
-- Required unit tests: `calcBpm`, tap gate (300 ms), measurement state machine, CSV build/parse (BOM, quotes, newlines, dedupe), SVG chart builder, i18n key parity, sync merge (Phase 4).
+- Required unit tests: `calcBpm`, `measureMachine` (300 ms gate, immediate completion, `APP_INACTIVE`), `useMeasureSession` (stale-closure ref protection), daily bucket aggregation, CSV build/parse (BOM, quotes, newlines, external aliases, dedupe), SVG chart builder, i18n key parity + forbidden words, sync merge (Phase 4).
 - A Phase is not done until `npx tsc --noEmit` and `npx jest` both pass.
 
 ## Dependencies
