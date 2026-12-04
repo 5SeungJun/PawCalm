@@ -83,3 +83,47 @@
 
 ### 2. 백로그 반영
 - `[Later]` 신규 항목 #11(저휘도 주변시 탭 파동 옵션)을 `docs/IDEAS_BACKLOG.md`에 누적 기록 완료.
+
+---
+
+## Phase 2 — 히스토리 · SVG 차트 · CSV (Cardalis 호환) (2026-12-04)
+
+### 1. 핵심 설계 의도
+- **앱·PDF 공용 순수 SVG 차트 엔진 (`buildTrendSvg.ts` + `aggregateBuckets.ts`):** LTTB 없이 7일/30일은 원본 포인트(`raw`), 90일/전체는 로컬 달력 일자별 버킷 집계(`daily`: 일 평균 추세선 + 일 최고치 기준치 초과 다이아몬드 피크 보존)로 구현해 수의사가 장기 추이에서도 이상 피크를 놓치지 않게 했다. 차트 팔레트(`tokens.chart.appDark` / `tokens.chart.print`)는 `src/theme/tokens.ts`에 통합해 컴포넌트·빌더 내 hex 리터럴을 0건으로 유지했고, 500건 90일 시드 SVG 생성이 300ms 이내에 끝남을 단위 테스트로 검증했다.
+- **투약 변경 마커 단일 병합 (`mergeMedicationMarkers`):** 별도 이벤트 테이블 없이 `medications.changeHistory`(비활성 포함, 삭제 제외)와 `srr_records.contextTags`의 `'med_change'` 기록을 시각순 병합·분 단위 중복 제거해 차트 수직 점선 + 번호 배지(`1, 2, ...`)와 하단 주석 리스트로 노출했다.
+- **Cardalis·외부 엑셀 난민용 UTF-8 BOM CSV 코덱 및 멱등 가져오기 (`csvCodec.ts`, `csvImport.ts`):** `DB_SCHEMA.md` §6의 한/영 별칭 헤더(`날짜/호흡수/비고/상태`, `Date/SRR/Notes` 등)와 `YYYY.MM.DD`/`YYYY/MM/DD` 날짜 자동 파싱, RFC 4180 따옴표·개행 이스케이프, UUID + `(petId, 분 단위 시각, bpm)` 이중 중복 제거로 같은 파일을 여러 번 가져와도 100% 멱등하다.
+- **무지개다리 모드 쓰기 이중 차단:** `HistoryScreen`·`RecordRowItem`·`RecordEditorScreen` UI에서 수동 입력·편집·삭제·CSV 가져오기를 숨김/차단(열람 및 CSV 내보내기만 허용)하고, `srrRepo` 및 `importSrrCsvForPet`에서도 `pet.isMemorial === true` 시 즉시 예외를 던져 우회 쓰기를 원천 차단했다.
+- **마이그레이션 회귀 픽스처 (`migrationRegression.test.ts`):** 번들된 모든 SQL 마이그레이션에 `DROP`/`RENAME`이 없음을 자동 검증하고, v0 시드 DB에 순차 마이그레이션을 적용한 뒤 행 수 100% 보존 및 `PRAGMA integrity_check`/`foreign_key_check`를 통과시켰다.
+
+### 2. 스스로 불안한 엣지 케이스
+1. **`DateTimePicker` Android/iOS UX 차이 (`RecordEditorScreen.tsx`):** iOS에서는 `spinner` 인라인 피커가 열려 있고 Android에서는 네이티브 다이얼로그가 뜬 뒤 `setPickerMode(null)`로 닫히도록 분기했으나, Android 실기기에서 날짜/시각 연속 선택 시 다이얼로그 재오픈 타이밍이나 다크 테마 대비가 어색하지 않은지 실기기 확인이 필요하다.
+2. **CSV 대용량 가져오기 시 동기 루프 성능:** `importSrrCsvForPet`가 행마다 `srrRecordIdExists` + `createSrrRecord`를 개별 트랜잭션으로 실행한다. 수백 건 수준에서는 빠르지만, 수천 건 CSV를 한 번에 가져올 경우 단일 SQLite 트랜잭션으로 묶지 않으면 쓰기 지연이 생길 수 있다.
+3. **긴 히스토리 리스트 렌더링 (`ScrollView` vs `SectionList`):** 현재 `HistoryScreen`은 차트 + 액션 바 + 일자별 그룹을 단일 `ScrollView`로 렌더링한다. 수백~수천 건이 쌓인 장기 사용자에서는 `SectionList` 가상화로 전환하는 편이 메모리·초기 프레임에 유리하다.
+
+### 3. 다른 모델(리뷰어)에게 검증받고 싶은 포인트 3가지
+1. **CSV 가져오기 중복 제거 정책의 경계 조건:** 현재 `id`가 유효한 UUID일 때는 DB의 기존 `id` 존재 여부만 확인하고, `id`가 없을 때만 `(minute, bpm)` 키로 중복을 건너뛴다. 외부 앱에서 Export→재생성된 새 UUID가 기존 수동 입력 행과 같은 분·같은 BPM을 가질 때도 `(minute, bpm)` 중복으로 막아야 할지, 아니면 의도적 같은 분 2회 재측정을 허용해야 할지 검토 요청.
+2. **`HistoryScreen`의 `all` 기간 범위 계산과 단일 포인트 차트 표현:** 기록이 1건뿐인 상태에서 `전체` 기간을 선택하면 `range.from === minT`이고 `range.to === nowMs`가 되어 점이 좌측 끝에 붙는다. 단일 포인트일 때 앞뒤 패딩(예: ±12시간)을 주는 편이 시각적으로 나을지 검토 요청.
+3. **`RecordEditorScreen` 편집 모드에서 `source`·`tapCount` 정합성:** 탭으로 측정한 기록(`source: 'tap'`, `tapCount: 12`, `durationSec: 30`)의 BPM을 편집 화면에서 직접 수정할 때 기존 `tapCount`가 그대로 남으면 PDF/CSV에서 `tapCount × multiplier !== bpm` 불일치가 생길 수 있다. 편집으로 BPM이 변경되면 `tapCount`/`durationSec`을 null로 초기화하거나 `source`를 유지하는 정책 중 무엇이 맞는지 검토 요청.
+
+---
+
+## Phase 2 — 시니어 프로덕트 아키텍트 적대적 리뷰 & 코드 보완 완료 (2026-12-04, 오너 승인 반영)
+
+### 1. 치명적 결함 및 데이터 정합성 보완 (Must Fix 반영 완료)
+- **CSV 백업 재가져오기 시 Soft-Delete 복원·타 펫 UUID 격리·단일 트랜잭션 래핑 (`csvImport.ts`, `srrRepo.ts`):**
+  - 기존 코드는 `srrRecordIdExists`가 삭제된 행(`deletedAt !== null`)까지 포함해 `skippedDuplicates`로 처리하므로, 실수로 기록 삭제 후 백업 CSV를 다시 가져와도 복원되지 않는 유실 결함이 있었다. `getSrrRecordAnyStateById` + `restoreSrrRecord`를 도입해 동일 `petId`의 삭제된 백업 행은 복원하고, 다른 `petId`에 속한 UUID 행은 PK 충돌 없이 새 UUIDv4를 발급해 가져오도록 수정했다.
+  - 외부 앱에서 매번 새 랜덤 UUID를 붙여 내보낸 파일도 `(분 단위 시각, bpm)` 키로 일관되게 중복 차단하며, 전체 가져오기 루프를 단일 `dbInstance.transaction`으로 감싸 대용량 CSV 임포트 시 500회 LiveQuery 재실행 스래싱과 부분 커밋을 방지했다.
+- **엑셀 수식 인젝션 방어 & 한/미 엑셀 재저장 날짜 파서 강화 (`csvCodec.ts`):**
+  - `memo`·`measured_by` 셀이 `=`, `+`, `-`, `@`로 시작할 때 OWASP CSV Formula Injection 방어(`'` 접두 이스케이프 및 파싱 시 역복원)와 내보내기 파일명 특수문자 정제를 적용했다.
+  - 한국/미국 엑셀이 재저장하며 변형하는 `2026. 11. 1. 오후 11:15:00`, `2026-11-01 오전 12:05`, `11/01/2026 11:15 PM`, 초 없는 ISO 문자열을 정규식으로 정밀 파싱하고, Hermes 엔진에서 비표준 문자열 오파싱 위험이 있는 `new Date(trimmed)` 폴백을 제거했다.
+- **직접 BPM 수정 시 잔존 `tapCount`/`durationSec` 초기화 & 동기 펫 조회 (`RecordEditorScreen.tsx`):**
+  - 탭 측정 기록(`source: 'tap'`)의 BPM을 직접 수정하거나 탭 횟수 재계산 모드로 변경할 때 `tapCount × 배수 !== bpm` 모순이 남지 않도록 `direct` 모드 BPM 변경 시 `{ durationSec: null, tapCount: null, source: 'manual' }`로 정리하고, 편집 화면에서도 `direct`/`taps` 토글을 허용했으며 `useActivePets()` 비동기 대기 대신 동기 `getPetById`를 사용하도록 단순화했다.
+- **모바일 차트 축소 깨짐 해결 & 단일 포인트/동일 날짜 축 보정 (`HistoryScreen.tsx`, `buildTrendSvg.ts`):**
+  - `680×260` 고정 viewBox를 `height={210}` 박스에 구겨 넣어 모바일에서 글자가 ~5dp로 축소되고 상하 여백이 뜨던 문제를 `360×196` 모바일 최적 크기 + `aspectRatio` 컨테이너로 해결했다(Phase 3 PDF는 `680×240` `print` 모드로 독립 호출).
+  - `'all'` 기간에서 기록이 1건이거나 24시간 미만일 때 최소 `±12시간` 패딩을 부여해 점이 Y축에 붙지 않게 했고, 당일 다회 측정 시 X축에 같은 날짜 라벨이 4번 중복 출력되던 현상을 인접 중복 억제로 해결했다.
+- **장기 기록 `SectionList` 가상화 & `[Now]` UX 보강 (`HistoryScreen.tsx`):**
+  - 단일 `ScrollView` 전체 마운트를 `SectionList` 가상화(`ListHeaderComponent` + 일자별 섹션)로 전환해 수백~수천 건 누적 시 프레임 드랍을 예방했다.
+  - 차트 카드 하단에 선택 기간 요약 바(`평균 · 최저 · 최고 · 기준치 초과 건수`)를 추가해 진료실 브리핑 가독성을 높였고, CSV 가져오기 오류 발생 시 실패 행 번호(최대 3개)를 함께 안내하도록 개선했다.
+
+### 2. 백로그 반영
+- `[Later]` 신규 항목 #12(추이 차트 터치 크로스헤어 & 포인트 상세 툴팁)를 `docs/IDEAS_BACKLOG.md`에 누적 기록 완료.

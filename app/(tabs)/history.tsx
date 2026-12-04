@@ -1,10 +1,5 @@
-import { TabPlaceholder } from '@/features/home/TabPlaceholder';
+import { HistoryScreen } from '@/features/history/HistoryScreen';
 
 export default function HistoryTabRoute() {
-  return (
-    <TabPlaceholder
-      titleKey="placeholders.historyTitle"
-      descKey="placeholders.historyDesc"
-    />
-  );
+  return <HistoryScreen />;
 }

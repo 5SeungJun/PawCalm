@@ -16,6 +16,7 @@ import {
 import { getPetById } from './petsRepo';
 
 export interface CreateSrrRecordInput {
+  id?: string;
   petId: string;
   bpm: number;
   durationSec?: DurationSec | null;
@@ -29,6 +30,9 @@ export interface CreateSrrRecordInput {
 
 export interface UpdateSrrRecordInput {
   bpm?: number;
+  durationSec?: DurationSec | null;
+  tapCount?: number | null;
+  source?: SrrSource;
   contextTags?: ContextTag[];
   memo?: string | null;
   measuredAt?: string;
@@ -107,16 +111,40 @@ export function compute7DaySummary(
   };
 }
 
-export function listSrrRecordsByPet(
+export function allSrrRecordsByPetQuery(
   petId: string,
   dbInstance: AppDb = db,
-): SrrRecordRow[] {
+) {
   return dbInstance
     .select()
     .from(srrRecords)
     .where(and(eq(srrRecords.petId, petId), isNull(srrRecords.deletedAt)))
-    .orderBy(desc(srrRecords.measuredAt))
-    .all();
+    .orderBy(desc(srrRecords.measuredAt));
+}
+
+export function listSrrRecordsByPet(
+  petId: string,
+  dbInstance: AppDb = db,
+): SrrRecordRow[] {
+  return allSrrRecordsByPetQuery(petId, dbInstance).all();
+}
+
+export function getSrrRecordAnyStateById(
+  id: string,
+  dbInstance: AppDb = db,
+): SrrRecordRow | undefined {
+  return dbInstance
+    .select()
+    .from(srrRecords)
+    .where(eq(srrRecords.id, id))
+    .get();
+}
+
+export function srrRecordIdExists(
+  id: string,
+  dbInstance: AppDb = db,
+): boolean {
+  return getSrrRecordAnyStateById(id, dbInstance) !== undefined;
 }
 
 export function getSrrRecordById(
@@ -144,11 +172,13 @@ export function createSrrRecord(
   }
 
   const audit = createAuditFields(nowMs);
+  const recordId = input.id?.trim() ? input.id.trim() : audit.id;
   const trimmedMemo = input.memo?.trim();
   const trimmedBy = input.measuredByName?.trim();
 
   const row: typeof srrRecords.$inferInsert = {
     ...audit,
+    id: recordId,
     petId: input.petId,
     bpm: input.bpm,
     durationSec: input.durationSec ?? null,
@@ -161,11 +191,52 @@ export function createSrrRecord(
   };
 
   dbInstance.insert(srrRecords).values(row).run();
-  const created = getSrrRecordById(audit.id, dbInstance);
+  const created = getSrrRecordById(recordId, dbInstance);
   if (!created) {
     throw new Error('Failed to load created SRR record');
   }
   return created;
+}
+
+export function restoreSrrRecord(
+  id: string,
+  input: CreateSrrRecordInput,
+  dbInstance: AppDb = db,
+  nowMs?: number,
+): SrrRecordRow {
+  const pet = getPetById(input.petId, dbInstance);
+  if (!pet) {
+    throw new Error('Cannot restore SRR record: pet not found');
+  }
+  if (pet.isMemorial) {
+    throw new Error('Cannot restore SRR record for a pet in Memorial Mode');
+  }
+
+  const trimmedMemo = input.memo?.trim();
+  const trimmedBy = input.measuredByName?.trim();
+
+  dbInstance
+    .update(srrRecords)
+    .set({
+      ...updateAuditFields(nowMs),
+      deletedAt: null,
+      bpm: input.bpm,
+      durationSec: input.durationSec ?? null,
+      tapCount: input.tapCount ?? null,
+      source: input.source ?? 'csv',
+      contextTags: input.contextTags ?? [],
+      memo: trimmedMemo && trimmedMemo.length > 0 ? trimmedMemo.slice(0, 100) : null,
+      measuredByName: trimmedBy && trimmedBy.length > 0 ? trimmedBy : null,
+      measuredAt: input.measuredAt ?? nowIso(nowMs),
+    })
+    .where(eq(srrRecords.id, id))
+    .run();
+
+  const restored = getSrrRecordById(id, dbInstance);
+  if (!restored) {
+    throw new Error('Failed to load restored SRR record');
+  }
+  return restored;
 }
 
 export function updateSrrRecord(
@@ -187,6 +258,9 @@ export function updateSrrRecord(
     ...updateAuditFields(nowMs),
   };
   if (input.bpm !== undefined) updates.bpm = input.bpm;
+  if (input.durationSec !== undefined) updates.durationSec = input.durationSec;
+  if (input.tapCount !== undefined) updates.tapCount = input.tapCount;
+  if (input.source !== undefined) updates.source = input.source;
   if (input.contextTags !== undefined) updates.contextTags = input.contextTags;
   if (input.memo !== undefined) {
     const trimmed = input.memo?.trim();
