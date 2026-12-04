@@ -16,6 +16,7 @@ import DateTimePicker, {
 import { router } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useActivePets } from '@/db/hooks/useActivePets';
+import { getPetById } from '@/db/repositories/petsRepo';
 import {
   createSrrRecord,
   getSrrRecordById,
@@ -57,6 +58,10 @@ export function RecordEditorScreen({ recordId }: RecordEditorScreenProps) {
     () => (isNew ? undefined : getSrrRecordById(recordId)),
     [isNew, recordId],
   );
+  const existingPet = useMemo(
+    () => (existingRecord ? getPetById(existingRecord.petId) : undefined),
+    [existingRecord],
+  );
 
   const [entryMode, setEntryMode] = useState<EntryMode>('direct');
   const [bpmText, setBpmText] = useState<string>(() =>
@@ -84,7 +89,7 @@ export function RecordEditorScreen({ recordId }: RecordEditorScreenProps) {
   const [errorKey, setErrorKey] = useState<string | null>(null);
 
   const targetPet = existingRecord
-    ? pets.find((p) => p.id === existingRecord.petId) ?? activePet
+    ? existingPet ?? pets.find((p) => p.id === existingRecord.petId) ?? activePet
     : activePet;
 
   const isMemorial = targetPet?.isMemorial ?? false;
@@ -180,12 +185,28 @@ export function RecordEditorScreen({ recordId }: RecordEditorScreenProps) {
         measuredAt: measuredAtIso,
       });
     } else if (existingRecord) {
-      updateSrrRecord(existingRecord.id, {
-        bpm: finalBpm,
-        contextTags: selectedTags,
-        memo: memo.trim() || null,
-        measuredAt: measuredAtIso,
-      });
+      if (entryMode === 'taps') {
+        updateSrrRecord(existingRecord.id, {
+          bpm: finalBpm,
+          durationSec: finalDuration,
+          tapCount: finalTaps,
+          source: existingRecord.source === 'tap' ? 'tap' : 'manual',
+          contextTags: selectedTags,
+          memo: memo.trim() || null,
+          measuredAt: measuredAtIso,
+        });
+      } else {
+        const bpmChangedDirectly = finalBpm !== existingRecord.bpm;
+        updateSrrRecord(existingRecord.id, {
+          bpm: finalBpm,
+          ...(bpmChangedDirectly
+            ? { durationSec: null, tapCount: null, source: 'manual' as const }
+            : {}),
+          contextTags: selectedTags,
+          memo: memo.trim() || null,
+          measuredAt: measuredAtIso,
+        });
+      }
     }
 
     router.back();
@@ -295,39 +316,37 @@ export function RecordEditorScreen({ recordId }: RecordEditorScreenProps) {
             ) : null}
           </View>
 
-          {isNew ? (
-            <View style={styles.row}>
-              {(['direct', 'taps'] as const).map((mode) => {
-                const selected = entryMode === mode;
-                return (
-                  <Pressable
-                    key={mode}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected }}
-                    onPress={() => {
-                      setEntryMode(mode);
-                      setErrorKey(null);
-                    }}
+          <View style={styles.row}>
+            {(['direct', 'taps'] as const).map((mode) => {
+              const selected = entryMode === mode;
+              return (
+                <Pressable
+                  key={mode}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  onPress={() => {
+                    setEntryMode(mode);
+                    setErrorKey(null);
+                  }}
+                  style={[
+                    styles.segmentBtn,
+                    selected && styles.segmentBtnActive,
+                  ]}
+                >
+                  <Text
                     style={[
-                      styles.segmentBtn,
-                      selected && styles.segmentBtnActive,
+                      styles.segmentText,
+                      selected && styles.segmentTextActive,
                     ]}
                   >
-                    <Text
-                      style={[
-                        styles.segmentText,
-                        selected && styles.segmentTextActive,
-                      ]}
-                    >
-                      {mode === 'direct'
-                        ? t('recordEditor.modeDirect')
-                        : t('recordEditor.modeFromTaps')}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          ) : null}
+                    {mode === 'direct'
+                      ? t('recordEditor.modeDirect')
+                      : t('recordEditor.modeFromTaps')}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
 
           {entryMode === 'direct' ? (
             <View style={styles.field}>

@@ -105,4 +105,52 @@ describe('RecordEditorScreen', () => {
     ).toBeTruthy();
     expect(screen.queryByText('저장하기')).toBeNull();
   });
+
+  it('clears stale tapCount and durationSec when directly overriding BPM on an existing tap record', async () => {
+    const petsRepo = require('@/db/repositories/petsRepo');
+    jest.spyOn(petsRepo, 'getPetById').mockReturnValue(makePet());
+    jest.spyOn(petsHook, 'useActivePets').mockReturnValue({
+      pets: [makePet()],
+      isLoaded: true,
+      error: undefined,
+    });
+    jest.spyOn(srrRepo, 'getSrrRecordById').mockReturnValue({
+      id: 'rec-1',
+      petId: 'pet-1',
+      bpm: 24,
+      durationSec: 30,
+      tapCount: 12,
+      source: 'tap',
+      contextTags: [],
+      memo: null,
+      measuredByName: '엄마',
+      measuredAt: '2026-11-20T10:00:00.000Z',
+      createdAt: '2026-11-20T10:00:00.000Z',
+      updatedAt: '2026-11-20T10:00:00.000Z',
+      deletedAt: null,
+      isSynced: false,
+    });
+    const updateSpy = jest
+      .spyOn(srrRepo, 'updateSrrRecord')
+      .mockReturnValue(undefined);
+
+    await render(
+      <I18nextProvider i18n={i18n}>
+        <RecordEditorScreen recordId="rec-1" />
+      </I18nextProvider>,
+    );
+
+    await fireEvent.changeText(screen.getByDisplayValue('24'), '28');
+    await fireEvent.press(screen.getByText('저장하기'));
+
+    expect(updateSpy).toHaveBeenCalledWith(
+      'rec-1',
+      expect.objectContaining({
+        bpm: 28,
+        durationSec: null,
+        tapCount: null,
+        source: 'manual',
+      }),
+    );
+  });
 });
