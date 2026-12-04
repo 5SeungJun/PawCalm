@@ -1,10 +1,5 @@
-import { TabPlaceholder } from '@/features/home/TabPlaceholder';
+import { CareScreen } from '@/features/care/CareScreen';
 
 export default function CareTabRoute() {
-  return (
-    <TabPlaceholder
-      titleKey="placeholders.careTitle"
-      descKey="placeholders.careDesc"
-    />
-  );
+  return <CareScreen />;
 }

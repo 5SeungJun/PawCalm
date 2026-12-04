@@ -72,7 +72,7 @@ export function HomeScreen() {
           thresholdBpm={activePet.alertThresholdBpm}
         />
 
-        {!activePet.isMemorial ? <TodayMedsMini /> : null}
+        {!activePet.isMemorial ? <TodayMedsMini petId={activePet.id} /> : null}
       </ScrollView>
 
       <View style={styles.ctaDock}>
