@@ -24,3 +24,28 @@
 1. **과잉 설계 여부 (`medication_events` & `server_seq`):** 1인 개발 6주 MVP 기준으로 `medication_events` 별도 테이블과 Supabase `server_seq` 시퀀스 + `sync_upsert` RPC 구성이 적정 복잡도인지, 아니면 더 단순하면서도 무손실을 지킬 수 있는 대안이 있는지.
 2. **측정 UX 경계 조건:** 첫 탭 즉시 타이머 시작(count=1) + 300ms leading-edge 디바운스 + `onPressIn` 조합에서, (a) 마지막 1초 직전 탭이 300ms 게이트와 겹칠 때의 체감, (b) 백그라운드 전환 시 무조건 리셋(AC-M8)이 전화/알림 배너로 인한 `inactive` 상태와 혼동되지 않도록 `background`만 감지하는 것이 안전한지.
 3. **스토어 심사 리스크 누락 여부:** `docs/STORE_COMPLIANCE.md`의 Apple(1.4.1, 2.5.9, 3.1.2, 4.8, 5.1.1(v)) 및 Google Play(Health apps 신고, 웹 계정 삭제 URL, `SCHEDULE_EXACT_ALARM` 미사용) 대응 중 2026년 기준 최신 심사에서 추가로 반려될 만한 사각지대가 있는지.
+
+---
+
+## Phase 0 — 시니어 프로덕트 아키텍트 적대적 리뷰 & 설계 확정 (2026-12-03, 오너 승인 반영)
+
+### 1. 치명적 결함 수정 내역 (Must Fix 반영 완료)
+- **가족 공유 계정 삭제 시 공동 데이터 증발 차단:** 기존 설계는 그룹 owner 위임만 하고 `pets.owner_user_id`를 그대로 두어 `ON DELETE CASCADE`로 남은 가족의 반려동물·기록이 전량 삭제되는 결함이 있었다. `delete-account` Edge Function에서 그룹에 활성 멤버가 있으면 `care_groups.owner_user_id`와 공유된 `pets.owner_user_id`를 먼저 다음 멤버에게 이전하도록 수정(`STORE_COMPLIANCE §7`, `ARCHITECTURE §10.3`).
+- **케어 그룹 합류 시 과거 데이터 누락 차단 & SQL 결함 수정:** 전역 `server_seq` 커서 역전으로 인해 뒤늦게 합류한 가족 기기가 과거 기록을 못 받는 결함과 로컬에 없는 `owner_user_id NOT NULL` 충돌, `care_groups`·`care_members` 쓰기 RLS 누락을 모두 수정했다. `server_updated_at` + 신규 공유 `pet_id` 1회 전체 Pull(`epoch 0`) + Push 직후 즉시 Pull 강제로 정합성 확보(`DB_SCHEMA §7~8`, `ARCHITECTURE §10`).
+- **측정 300ms 게이트 Stale Closure & `AppState` 왜곡 차단:** 연속 빠른 터치 시 React 리렌더 전 클로저 참조로 300ms 게이트가 뚫리지 않도록 `useMeasureSession`에 동기 `useRef` 상태 판정을 도입했고, `TAP` 시점에도 경과 시간 도달 시 즉시 `done` 전이, `running` 중 `inactive`/`background` 진입은 리셋하되 `done` 상태에서는 결과값을 보존하도록 명세(`ARCHITECTURE §5`).
+- **마이그레이션 실패 시 Raw SQLite 비상 CSV 탈출구 명시:** Drizzle 마이그레이션 실패 상태에서는 Drizzle ORM 조회가 불가능하므로 Raw `expo-sqlite` 쿼리(`fallbackExportCsv`)로 추출하도록 보완(`DB_SCHEMA §5`).
+- **A4 PDF 면책 문구 잘림 & Expo Go 알림 가드 & 스토어 심사 보강:** 루트 `overflow: hidden` 제거로 하단 면책 문구 비절단 보장(`ARCHITECTURE §7`), Android Expo Go `expo-notifications` 환경 가드(`ARCHITECTURE §2`), Apple Guideline 5.1.1(v)용 Sign in with Apple 토큰 폐기(`appleid.apple.com/auth/revoke`), Apple Guideline 1.4.1용 ACVIM 학술 참고 문헌 출처(`legal.referenceSource`), 금지어 단일 상수(`forbiddenWords.ts`) 통일 완료(`STORE_COMPLIANCE §2~7`, `00-non-negotiables.md`).
+
+### 2. 과잉 설계 제거 내역 (Cut 완료)
+- `server_seq` 시퀀스 + 7개 트리거 + 테이블별 커스텀 `sync_upsert` RPC 제거 → `server_updated_at` + 펫 단위 Pull로 경량화.
+- `medication_events` 독립 테이블 및 수동 이벤트 CRUD 제거 → `medications.change_history` JSON 스냅샷 배열 + `srr_records`의 `'med_change'` 태그 병합으로 단순화(로컬 동기화 테이블 5개 → 4개).
+- `downsample.ts`(LTTB) 제거 → 7/30일 원본 포인트 + 90일/전체 일 단위 버킷 집계(`aggregateBuckets.ts`, 일 평균 선 + 일 최고치 피크 보존).
+- `tapGate.ts` 중복 분리 및 다중 Zustand 스토어 제거 → `measureMachine.ts` 단일 게이트 및 `useAppPrefsStore`(`kv-store` `persist`) 단일 스토어로 통합.
+
+### 3. 채택된 `[Now - 즉시 반영]` 제품·UX 개선 5건 (오너 승인 완료)
+1. **측정~완료 단일 다크 모달 통합:** `app/measure-result.tsx`(`formSheet`) 별도 라우트를 제거하고 `app/measure.tsx` 내부 인라인 저휘도 다크 시트(`#0D0D0D`)로 통합해 라이트 모드 OS에서도 야간 눈부심(Flashbang) 0건 보장.
+2. **15초 모드 기준치 초과 시 `[30초 모드로 다시 측정]`(`result.retry30s`) 원탭 보조 액션 제공:** 양 끝점 양자화 오차(+4 BPM)로 인한 심야 불안 및 오측정 저장 완화.
+3. **한 손 파지 오터치 차단:** 좌우 16dp Edge Dead-Zone 패딩 및 멀티터치(`touches.length > 1`) 무시 적용.
+4. **초보 보호자 2배 카운팅 방지 힌트(`measure.breathHint`):** `idle` 상태에서 가슴이 한 번 오르내릴 때 1회 탭 안내 표시 후 첫 탭 시 숨김.
+5. **Cardalis·외부 엑셀 난민용 유연한 CSV 가져오기:** 흔한 한/영 컬럼 별칭(`date`, `날짜`, `srr`, `rr`, `호흡수` 등)과 `YYYY.MM.DD`/`YYYY/MM/DD` 날짜 자동 매핑(`DB_SCHEMA §6`).
+- MVP 범위 밖 `[Later]` 4건은 `docs/IDEAS_BACKLOG.md` #6~#9에 누적 기록 완료.
