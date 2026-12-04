@@ -53,3 +53,32 @@ jest.mock('expo-sqlite', () => ({
   })),
   addDatabaseChangeListener: jest.fn(() => ({ remove: jest.fn() })),
 }));
+
+jest.mock('expo-print', () => ({
+  __esModule: true,
+  printToFileAsync: jest.fn(async () => ({
+    uri: 'file:///tmp/pawcalm-mock-report.pdf',
+    numberOfPages: 1,
+  })),
+}));
+
+jest.mock('expo-notifications', () => ({
+  __esModule: true,
+  AndroidImportance: {
+    DEFAULT: 3,
+    HIGH: 4,
+  },
+  SchedulableTriggerInputTypes: {
+    DAILY: 'daily',
+  },
+  setNotificationHandler: jest.fn(),
+  getPermissionsAsync: jest.fn(async () => ({ status: 'undetermined' })),
+  requestPermissionsAsync: jest.fn(async () => ({ status: 'granted' })),
+  setNotificationChannelAsync: jest.fn(async () => null),
+  getAllScheduledNotificationsAsync: jest.fn(async () => []),
+  scheduleNotificationAsync: jest.fn(async (req: { identifier?: string }) =>
+    req.identifier ?? 'mock-notif-id',
+  ),
+  cancelScheduledNotificationAsync: jest.fn(async () => undefined),
+  cancelAllScheduledNotificationsAsync: jest.fn(async () => undefined),
+}));
