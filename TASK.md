@@ -50,17 +50,17 @@
 - [x] 2.7 Phase 2 시니어 아키텍트 리뷰 보완(`docs/REVIEW_LOG.md` 갱신 포함) 및 승인 완료
 
 ## Phase 3 — 수의사 PDF · 투약 알람 · 무지개다리 모드
-- [ ] 3.1 `pdfTemplate` — A4 1페이지(`@page` 단일 기준, 루트 `overflow:hidden` 미사용으로 하단 면책·ACVIM 출처 비절단 보장, 인라인 SVG + 투약 주석 / 12~15행 표 / 정적 QR)
-  - ✅ 테스트: 행 상한, 면책·출처 포함, 금지 문구 0건 · 실기기(iOS/Android): ko/en PDF 1페이지 및 하단 면책 온전 노출 확인(AC-HI4, AC-HI5)
-- [ ] 3.2 `generatePdf` — `expo-print` + `expo-sharing`, 무료 1회(`pdfFreeUsed`) → 이후 게이트(스텁)
-- [ ] 3.3 투약 관리 — 약 등록/편집/중단, `medications.change_history` 자동 스냅샷 누적, 오늘의 슬롯 체크(`med_logs.scheduled_slot`)
-- [ ] 3.4 로컬 알림 — 일일 트리거, 결정적 identifier, `reconcileNotifications`, Android Expo Go 안전 가드, 첫 알람 등록 시 권한 요청, Android 채널
+- [x] 3.1 `pdfTemplate` — A4 1페이지(`@page` 단일 기준, 루트 `overflow:hidden` 미사용으로 하단 면책·ACVIM 출처 비절단 보장, 인라인 SVG + 투약 주석 / 12~15행 표 / 정적 QR)
+  - ✅ 테스트: 행 상한, 면책·출처 포함, 금지 문구 0건 · 실기기(iOS/Android): ko/en PDF 1페이지 및 하단 면책 온전 노출 확인 대기(AC-HI4, AC-HI5)
+- [x] 3.2 `generatePdf` — `expo-print` + `expo-sharing`, 무료 1회(`pdfFreeUsed`) → 이후 게이트(스텁)
+- [x] 3.3 투약 관리 — 약 등록/편집/중단, `medications.change_history` 자동 스냅샷 누적, 오늘의 슬롯 체크(`med_logs.scheduled_slot`)
+- [x] 3.4 로컬 알림 — 일일 트리거, 결정적 identifier, `reconcileNotifications`, Android Expo Go 안전 가드, 첫 알람 등록 시 권한 요청, Android 채널
   - ✅ 테스트(mock): 추가/삭제 diff · 무료 알람 2개 제한(AC-C4)
-- [ ] 3.5 홈의 오늘의 투약 미니 리스트 실제 연동
-- [ ] 3.6 무지개다리 모드 — 트랜잭션(`is_memorial` + 약 비활성화 + `change_history` `stop`), 알림 전체 취소, 읽기 전용 아카이브, 활성 펫 수에서 제외
+- [x] 3.5 홈의 오늘의 투약 미니 리스트 실제 연동
+- [x] 3.6 무지개다리 모드 — 트랜잭션(`is_memorial` + 약 비활성화 + `change_history` `stop`), 알림 전체 취소, 읽기 전용 아카이브, 활성 펫 수에서 제외
   - ✅ AC-C1, AC-C2
-- [ ] 3.7 설정 화면 — 펫 관리, 표시 이름, 언어, 기본 측정 시간, 데이터(CSV), 법적 고지/면책/ACVIM 참고 문헌 링크
-- [ ] 3.8 Phase 3 보고(`docs/REVIEW_LOG.md` 갱신 포함) 및 승인 요청
+- [x] 3.7 설정 화면 — 펫 관리, 표시 이름, 언어, 기본 측정 시간, 데이터(CSV), 법적 고지/면책/ACVIM 참고 문헌 링크
+- [/] 3.8 Phase 3 보고(`docs/REVIEW_LOG.md` 갱신 포함) 및 승인 요청
 
 ## Phase 4 — Pro 가족 공유 · RevenueCat · EAS 빌드/심사 대응
 - [ ] 4.1 EAS 전환 — `eas.json`(development/preview/production), `expo-dev-client`, `app.config.ts` 플러그인, 번들 ID

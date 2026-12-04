@@ -2,6 +2,7 @@ import { render, fireEvent, screen } from '@testing-library/react-native';
 import { initI18n } from '@/i18n';
 import type { PetRow } from '@/db/schema';
 import { useAppPrefsStore } from '@/stores/useAppPrefsStore';
+import { SettingsScreen } from '../SettingsScreen';
 
 const mockPets: PetRow[] = [
   {
@@ -36,8 +37,6 @@ jest.mock('@/db/hooks/useActivePets', () => ({
 jest.mock('@/features/pets/memorial', () => ({
   activateMemorialMode: (petId: string) => mockActivateMemorial(petId),
 }));
-
-import { SettingsScreen } from '../SettingsScreen';
 
 describe('SettingsScreen', () => {
   beforeEach(async () => {
