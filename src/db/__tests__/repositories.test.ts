@@ -17,11 +17,13 @@ import {
   updateSrrRecord,
 } from '@/db/repositories/srrRepo';
 import {
+  countActiveReminderSlots,
   createMedication,
   listActiveMedications,
   listMedLogsByPet,
   logMedicationDose,
   softDeleteMedication,
+  undoMedicationDose,
   updateMedication,
 } from '@/db/repositories/medsRepo';
 import { pets } from '@/db/schema';
@@ -319,6 +321,58 @@ describe('SQLite repositories (Drizzle + real generated SQL migrations)', () => 
 
       softDeleteMedication(med.id, handle.db, t1 + 1000);
       expect(listActiveMedications(pet.id, handle.db)).toEqual([]);
+    });
+
+    it('prevents duplicate logs for the same scheduledSlot and supports undoMedicationDose', () => {
+      const pet = createPet({ name: 'Bori', species: 'dog' }, handle.db);
+      const med = createMedication(
+        { petId: pet.id, name: 'Vetmedin', scheduleTimes: ['08:00', '20:00'] },
+        handle.db,
+      );
+
+      expect(countActiveReminderSlots(handle.db)).toBe(2);
+
+      const first = logMedicationDose(
+        { medicationId: med.id, petId: pet.id, scheduledSlot: '2026-12-03T08:00' },
+        handle.db,
+      );
+      const dup = logMedicationDose(
+        { medicationId: med.id, petId: pet.id, scheduledSlot: '2026-12-03T08:00' },
+        handle.db,
+      );
+
+      expect(dup.id).toBe(first.id);
+      expect(listMedLogsByPet(pet.id, handle.db)).toHaveLength(1);
+
+      undoMedicationDose(first.id, handle.db);
+      expect(listMedLogsByPet(pet.id, handle.db)).toHaveLength(0);
+    });
+
+    it('blocks medication and dose log writes for a pet in Memorial Mode', () => {
+      const pet = createPet({ name: 'Bori', species: 'dog' }, handle.db);
+      const med = createMedication(
+        { petId: pet.id, name: 'Vetmedin', scheduleTimes: ['08:00'] },
+        handle.db,
+      );
+      const log = logMedicationDose(
+        { medicationId: med.id, petId: pet.id, scheduledSlot: '2026-12-03T08:00' },
+        handle.db,
+      );
+
+      updatePet(pet.id, { isMemorial: true, memorialAt: '2026-12-04T00:00:00.000Z' }, handle.db);
+
+      expect(countActiveReminderSlots(handle.db)).toBe(0);
+      expect(() =>
+        createMedication({ petId: pet.id, name: 'NewMed' }, handle.db),
+      ).toThrow(/Memorial Mode/);
+      expect(() =>
+        updateMedication(med.id, { dosage: '2mg' }, handle.db),
+      ).toThrow(/Memorial Mode/);
+      expect(() => softDeleteMedication(med.id, handle.db)).toThrow(/Memorial Mode/);
+      expect(() =>
+        logMedicationDose({ medicationId: med.id, petId: pet.id }, handle.db),
+      ).toThrow(/Memorial Mode/);
+      expect(() => undoMedicationDose(log.id, handle.db)).toThrow(/Memorial Mode/);
     });
   });
 });
