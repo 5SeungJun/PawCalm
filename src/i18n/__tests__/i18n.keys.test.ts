@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import ko from '../locales/ko.json';
 import en from '../locales/en.json';
 import {
@@ -5,6 +7,25 @@ import {
   FORBIDDEN_WORDS_KO,
   findForbiddenWords,
 } from '../forbiddenWords';
+
+function collectCodeFiles(dir: string): string[] {
+  const results: string[] = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name !== '__tests__' && entry.name !== 'testing') {
+        results.push(...collectCodeFiles(fullPath));
+      }
+    } else if (
+      (entry.name.endsWith('.ts') || entry.name.endsWith('.tsx')) &&
+      entry.name !== 'forbiddenWords.ts' &&
+      entry.name !== 'tokens.ts'
+    ) {
+      results.push(fullPath);
+    }
+  }
+  return results;
+}
 
 function flattenMessages(
   obj: Record<string, unknown>,
@@ -70,6 +91,32 @@ describe('i18n ko/en key parity & store compliance wording', () => {
     for (const [key, value] of Object.entries(flatEn)) {
       const hits = findForbiddenWords(value);
       if (hits.length > 0) violations.push({ locale: 'en', key, hits });
+    }
+
+    expect(violations).toEqual([]);
+  });
+
+  it('contains zero forbidden words in string literals across src/ and app/ production code', () => {
+    const repoRoot = path.resolve(__dirname, '../../..');
+    const files = [
+      ...collectCodeFiles(path.join(repoRoot, 'src')),
+      ...collectCodeFiles(path.join(repoRoot, 'app')),
+    ];
+    const violations: { file: string; literal: string; hits: string[] }[] = [];
+
+    for (const file of files) {
+      const source = fs.readFileSync(file, 'utf8');
+      const literals = source.match(/(['"`])(?:\\.|(?!\1)[^\\\r\n])*\1/g) ?? [];
+      for (const lit of literals) {
+        const hits = findForbiddenWords(lit);
+        if (hits.length > 0) {
+          violations.push({
+            file: path.relative(repoRoot, file),
+            literal: lit,
+            hits,
+          });
+        }
+      }
     }
 
     expect(violations).toEqual([]);

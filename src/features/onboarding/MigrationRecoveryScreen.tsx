@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
-import { rawDb, shareEmergencyCsv } from '@/db/client';
+import { rawDb, shareFallbackCsv } from '@/db/client';
 import { tokens } from '@/theme/tokens';
 
 interface MigrationRecoveryScreenProps {
@@ -19,7 +19,7 @@ export function MigrationRecoveryScreen({
     if (exporting) return;
     setExporting(true);
     try {
-      const result = await shareEmergencyCsv(rawDb);
+      const result = await shareFallbackCsv(rawDb);
       if (!result.exported) {
         Alert.alert(t('common.ok'), t('recovery.emptyCsv'));
       }

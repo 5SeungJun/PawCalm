@@ -1,10 +1,18 @@
 import { DatabaseSync } from 'node:sqlite';
-import { buildEmergencyCsvFromSqlite } from '@/db/fallbackExportCsv';
+import {
+  buildFallbackCsvFromSqlite,
+  RECOVERY_CSV_PREFIX,
+} from '@/db/fallbackExportCsv';
+import { findForbiddenWords } from '@/i18n/forbiddenWords';
 import { createTestDb } from '../testing/inMemorySqlite';
 import { createPet } from '@/db/repositories/petsRepo';
 import { createSrrRecord } from '@/db/repositories/srrRepo';
 
-describe('buildEmergencyCsvFromSqlite (raw SQLite fallback)', () => {
+describe('buildFallbackCsvFromSqlite (raw SQLite fallback)', () => {
+  it('uses a compliant recovery filename prefix with zero forbidden words', () => {
+    expect(findForbiddenWords(`${RECOVERY_CSV_PREFIX}20261203.csv`)).toEqual([]);
+  });
+
   it('outputs UTF-8 BOM, CRLF, and RFC 4180 escaping on commas, quotes, and newlines', () => {
     const handle = createTestDb();
     try {
@@ -20,7 +28,7 @@ describe('buildEmergencyCsvFromSqlite (raw SQLite fallback)', () => {
         handle.db,
       );
 
-      const res = buildEmergencyCsvFromSqlite(handle.raw);
+      const res = buildFallbackCsvFromSqlite(handle.raw);
       expect(res.rowCount).toBe(1);
       expect(res.csv.startsWith('\uFEFF')).toBe(true);
       expect(res.csv.includes('\r\n')).toBe(true);
@@ -40,7 +48,7 @@ describe('buildEmergencyCsvFromSqlite (raw SQLite fallback)', () => {
         .prepare('INSERT INTO srr_records (id, bpm, memo) VALUES (?, ?, ?)')
         .run('legacy-1', 25, 'old row');
 
-      const res = buildEmergencyCsvFromSqlite({
+      const res = buildFallbackCsvFromSqlite({
         getAllSync: <T = Record<string, unknown>>(sql: string) =>
           legacy.prepare(sql).all() as T[],
       });
@@ -55,14 +63,14 @@ describe('buildEmergencyCsvFromSqlite (raw SQLite fallback)', () => {
   it('returns empty safely when table is missing or empty', () => {
     const emptyDb = new DatabaseSync(':memory:');
     try {
-      const missingRes = buildEmergencyCsvFromSqlite({
+      const missingRes = buildFallbackCsvFromSqlite({
         getAllSync: <T = Record<string, unknown>>(sql: string) =>
           emptyDb.prepare(sql).all() as T[],
       });
       expect(missingRes).toEqual({ csv: '', rowCount: 0 });
 
       emptyDb.exec('CREATE TABLE srr_records (id TEXT PRIMARY KEY, bpm INTEGER);');
-      const zeroRes = buildEmergencyCsvFromSqlite({
+      const zeroRes = buildFallbackCsvFromSqlite({
         getAllSync: <T = Record<string, unknown>>(sql: string) =>
           emptyDb.prepare(sql).all() as T[],
       });

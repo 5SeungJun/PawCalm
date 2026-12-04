@@ -5,10 +5,12 @@ export interface RawSqliteReadable {
   getAllSync<T = Record<string, unknown>>(source: string): T[];
 }
 
-export interface EmergencyCsvResult {
+export interface FallbackCsvResult {
   csv: string;
   rowCount: number;
 }
+
+export const RECOVERY_CSV_PREFIX = 'pawcalm_recovery_backup_';
 
 const UTF8_BOM = '\uFEFF';
 const CRLF = '\r\n';
@@ -24,9 +26,9 @@ function escapeCsvCell(value: unknown): string {
   return str;
 }
 
-export function buildEmergencyCsvFromSqlite(
+export function buildFallbackCsvFromSqlite(
   sqlite: RawSqliteReadable,
-): EmergencyCsvResult {
+): FallbackCsvResult {
   let rows: Record<string, unknown>[];
   try {
     rows = sqlite.getAllSync<Record<string, unknown>>(
@@ -62,16 +64,16 @@ export function buildEmergencyCsvFromSqlite(
   };
 }
 
-export async function shareEmergencyCsv(
+export async function shareFallbackCsv(
   sqlite: RawSqliteReadable,
 ): Promise<{ exported: boolean; rowCount: number }> {
-  const { csv, rowCount } = buildEmergencyCsvFromSqlite(sqlite);
+  const { csv, rowCount } = buildFallbackCsvFromSqlite(sqlite);
   if (rowCount === 0 || csv.length === 0) {
     return { exported: false, rowCount: 0 };
   }
 
   const dateTag = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-  const file = new File(Paths.cache, `pawcalm_emergency_backup_${dateTag}.csv`);
+  const file = new File(Paths.cache, `${RECOVERY_CSV_PREFIX}${dateTag}.csv`);
   file.create({ overwrite: true });
   await file.write(csv);
 
