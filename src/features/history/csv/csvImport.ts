@@ -2,8 +2,9 @@ import { db, type AppDb } from '@/db/client';
 import { getPetById } from '@/db/repositories/petsRepo';
 import {
   createSrrRecord,
+  getSrrRecordAnyStateById,
   listSrrRecordsByPet,
-  srrRecordIdExists,
+  restoreSrrRecord,
 } from '@/db/repositories/srrRepo';
 import { parseSrrCsv, type CsvRowError } from './csvCodec';
 
@@ -48,54 +49,118 @@ export function importSrrCsvForPet(
     };
   }
 
-  const existingRows = listSrrRecordsByPet(petId, dbInstance);
-  const existingKeys = new Set<string>(
-    existingRows.map((r) => minuteDedupeKey(r.measuredAt, r.bpm)),
-  );
-  const seenIds = new Set<string>();
-
   let added = 0;
   let skippedDuplicate = 0;
 
-  for (const row of parsed.rows) {
-    const validUuid = row.id && UUID_V4_RE.test(row.id) ? row.id : undefined;
+  dbInstance.transaction((tx) => {
+    const txDb = tx as unknown as AppDb;
+    const existingRows = listSrrRecordsByPet(petId, txDb);
+    const existingKeys = new Set<string>(
+      existingRows.map((r) => minuteDedupeKey(r.measuredAt, r.bpm)),
+    );
+    const seenIds = new Set<string>();
 
-    if (validUuid) {
-      if (seenIds.has(validUuid) || srrRecordIdExists(validUuid, dbInstance)) {
+    for (const row of parsed.rows) {
+      const rawUuid =
+        row.id && UUID_V4_RE.test(row.id) ? row.id.toLowerCase() : undefined;
+      const dedupeKey = minuteDedupeKey(row.measuredAtUtc, row.bpm);
+
+      if (rawUuid) {
+        if (seenIds.has(rawUuid)) {
+          skippedDuplicate += 1;
+          continue;
+        }
+        const existingById = getSrrRecordAnyStateById(rawUuid, txDb);
+        if (existingById) {
+          if (existingById.petId === petId) {
+            if (existingById.deletedAt === null) {
+              seenIds.add(rawUuid);
+              skippedDuplicate += 1;
+              continue;
+            }
+            // Soft-deleted row on this same pet -> restore unless an active duplicate already exists
+            if (existingKeys.has(dedupeKey)) {
+              seenIds.add(rawUuid);
+              skippedDuplicate += 1;
+              continue;
+            }
+            restoreSrrRecord(
+              existingById.id,
+              {
+                petId,
+                bpm: row.bpm,
+                durationSec: row.durationSec,
+                tapCount: row.tapCount,
+                source: 'csv',
+                contextTags: row.contextTags,
+                memo: row.memo,
+                measuredByName: row.measuredByName,
+                measuredAt: row.measuredAtUtc,
+              },
+              txDb,
+              nowMs,
+            );
+            seenIds.add(rawUuid);
+            existingKeys.add(dedupeKey);
+            added += 1;
+            continue;
+          }
+          // Existing UUID belongs to a DIFFERENT pet -> mint a fresh UUID if not duplicate on target pet
+          if (existingKeys.has(dedupeKey)) {
+            skippedDuplicate += 1;
+            continue;
+          }
+          createSrrRecord(
+            {
+              petId,
+              bpm: row.bpm,
+              durationSec: row.durationSec,
+              tapCount: row.tapCount,
+              source: 'csv',
+              contextTags: row.contextTags,
+              memo: row.memo,
+              measuredByName: row.measuredByName,
+              measuredAt: row.measuredAtUtc,
+            },
+            txDb,
+            nowMs,
+          );
+          seenIds.add(rawUuid);
+          existingKeys.add(dedupeKey);
+          added += 1;
+          continue;
+        }
+      }
+
+      if (existingKeys.has(dedupeKey)) {
         skippedDuplicate += 1;
         continue;
       }
-    }
 
-    const dedupeKey = minuteDedupeKey(row.measuredAtUtc, row.bpm);
-    if (!validUuid && existingKeys.has(dedupeKey)) {
-      skippedDuplicate += 1;
-      continue;
-    }
+      createSrrRecord(
+        {
+          id: rawUuid,
+          petId,
+          bpm: row.bpm,
+          durationSec: row.durationSec,
+          tapCount: row.tapCount,
+          source: 'csv',
+          contextTags: row.contextTags,
+          memo: row.memo,
+          measuredByName: row.measuredByName,
+          measuredAt: row.measuredAtUtc,
+        },
+        txDb,
+        nowMs,
+      );
 
-    createSrrRecord(
-      {
-        id: validUuid,
-        petId,
-        bpm: row.bpm,
-        durationSec: row.durationSec,
-        tapCount: row.tapCount,
-        source: 'csv',
-        contextTags: row.contextTags,
-        memo: row.memo,
-        measuredByName: row.measuredByName,
-        measuredAt: row.measuredAtUtc,
-      },
-      dbInstance,
-      nowMs,
-    );
-
-    if (validUuid) {
-      seenIds.add(validUuid);
+      if (rawUuid) {
+        seenIds.add(rawUuid);
+      }
+      existingKeys.add(dedupeKey);
+      added += 1;
     }
-    existingKeys.add(dedupeKey);
-    added += 1;
-  }
+  });
 
   return {
     ok: true,

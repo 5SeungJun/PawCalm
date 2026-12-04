@@ -72,4 +72,54 @@ describe('importSrrCsvForPet (idempotent dedupe & Memorial Mode guard)', () => {
     ).toThrow(/Memorial Mode/);
     expect(listSrrRecordsByPet(pet.id, handle.db)).toEqual([]);
   });
+
+  it('restores soft-deleted records when re-importing a backup CSV for the same pet, and mints new UUIDs for another pet', () => {
+    const { softDeleteSrrRecord } = require('@/db/repositories/srrRepo');
+    const petA = createPet({ name: '보리', species: 'dog' }, handle.db);
+    const petB = createPet({ name: '모찌', species: 'cat' }, handle.db);
+
+    const backupCsv = [
+      'ID,Measured at (UTC),Breaths/min,Memo',
+      '44444444-4444-4444-8444-444444444444,2026-11-15T22:00:00.000Z,24,백업본',
+    ].join('\n');
+
+    importSrrCsvForPet(petA.id, backupCsv, handle.db);
+    expect(listSrrRecordsByPet(petA.id, handle.db)).toHaveLength(1);
+
+    // User accidentally deletes the record, then re-imports the backup CSV
+    softDeleteSrrRecord('44444444-4444-4444-8444-444444444444', handle.db);
+    expect(listSrrRecordsByPet(petA.id, handle.db)).toHaveLength(0);
+
+    const restored = importSrrCsvForPet(petA.id, backupCsv, handle.db);
+    expect(restored.added).toBe(1);
+    expect(listSrrRecordsByPet(petA.id, handle.db)).toHaveLength(1);
+
+    // Importing Pet A's CSV into Pet B mints a new UUID without PK collision
+    const crossPet = importSrrCsvForPet(petB.id, backupCsv, handle.db);
+    expect(crossPet.added).toBe(1);
+    const petBRows = listSrrRecordsByPet(petB.id, handle.db);
+    expect(petBRows).toHaveLength(1);
+    expect(petBRows[0]?.id).not.toBe('44444444-4444-4444-8444-444444444444');
+  });
+
+  it('deduplicates by (minute, bpm) even when third-party CSV rows carry fresh random UUIDs', () => {
+    const pet = createPet({ name: '보리', species: 'dog' }, handle.db);
+    const csv1 = [
+      'ID,Measured at (UTC),Breaths/min',
+      '55555555-5555-4555-8555-555555555555,2026-11-16T10:00:10.000Z,26',
+    ].join('\n');
+    const csv2DifferentUuidSameMinute = [
+      'ID,Measured at (UTC),Breaths/min',
+      '66666666-6666-4666-8666-666666666666,2026-11-16T10:00:45.000Z,26',
+    ].join('\n');
+
+    expect(importSrrCsvForPet(pet.id, csv1, handle.db).added).toBe(1);
+    const second = importSrrCsvForPet(
+      pet.id,
+      csv2DifferentUuidSameMinute,
+      handle.db,
+    );
+    expect(second.added).toBe(0);
+    expect(second.skippedDuplicate).toBe(1);
+  });
 });

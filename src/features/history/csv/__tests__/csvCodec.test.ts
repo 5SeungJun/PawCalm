@@ -128,5 +128,51 @@ describe('csvCodec (UTF-8 BOM, RFC 4180, external aliases)', () => {
       'pawcalm_보리_강아지_20261204.csv',
     );
     expect(parseFlexibleTimestampToIsoUtc('2026.02.30')).toBeNull();
+    expect(parseFlexibleTimestampToIsoUtc('random garbage 123')).toBeNull();
+  });
+
+  it('neutralizes Excel formula injection (=, +, -, @) on export and restores original text on round-trip import', () => {
+    const records: SrrRecordRow[] = [
+      {
+        id: '33333333-3333-4333-8333-333333333333',
+        petId: 'pet-1',
+        bpm: 26,
+        durationSec: 30,
+        tapCount: 13,
+        source: 'manual',
+        contextTags: [],
+        memo: '- 기침 1회 확인',
+        measuredByName: '=SUM(1,2)',
+        measuredAt: '2026-11-21T10:00:00.000Z',
+        createdAt: '2026-11-21T10:00:00.000Z',
+        updatedAt: '2026-11-21T10:00:00.000Z',
+        deletedAt: null,
+        isSynced: false,
+      },
+    ];
+
+    const csv = buildSrrCsv(
+      '+보리',
+      records,
+      KO_HEADERS,
+      (tag: ContextTag) => koLocale.tags[tag],
+    );
+    expect(csv).toContain("'- 기침 1회 확인");
+    expect(csv).toContain("'=SUM(1,2)");
+    expect(csv).toContain("'+보리");
+
+    const parsed = parseSrrCsv(csv);
+    expect(parsed.rows[0]?.memo).toBe('- 기침 1회 확인');
+    expect(parsed.rows[0]?.measuredByName).toBe('=SUM(1,2)');
+  });
+
+  it('parses Korean and US Excel re-saved AM/PM timestamps accurately', () => {
+    const koPm = parseFlexibleTimestampToIsoUtc('2026. 11. 1. 오후 11:15:00');
+    const koAmMidnight = parseFlexibleTimestampToIsoUtc('2026-11-01 오전 12:05');
+    const usPm = parseFlexibleTimestampToIsoUtc('11/01/2026 11:15 PM');
+
+    expect(koPm).toBe(new Date(2026, 10, 1, 23, 15, 0).toISOString());
+    expect(koAmMidnight).toBe(new Date(2026, 10, 1, 0, 5, 0).toISOString());
+    expect(usPm).toBe(new Date(2026, 10, 1, 23, 15, 0).toISOString());
   });
 });

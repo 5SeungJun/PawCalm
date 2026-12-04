@@ -165,11 +165,21 @@ export function escapeCsvCell(value: string | number | null | undefined): string
   if (value === null || value === undefined) {
     return '';
   }
-  const str = String(value);
+  const str =
+    typeof value === 'string' && /^[=+\-@]/.test(value)
+      ? `'${value}`
+      : String(value);
   if (/[",\r\n]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }
   return str;
+}
+
+export function unescapeFormulaCell(raw: string): string {
+  if (/^'[=+\-@]/.test(raw)) {
+    return raw.slice(1);
+  }
+  return raw;
 }
 
 export function formatLocalDateTime(isoUtc: string): string {
@@ -190,7 +200,7 @@ export function buildExportFilename(petName: string, nowMs: number = Date.now())
     petName
       .trim()
       .replace(/[\\/:*?"<>|\s]+/g, '_')
-      .replace(/^_+|_+$/g, '')
+      .replace(/^[=+\-@_]+|_$/g, '')
       .slice(0, 24) || 'pet';
   const dateTag = new Date(nowMs).toISOString().slice(0, 10).replace(/-/g, '');
   return `pawcalm_${safeName}_${dateTag}.csv`;
@@ -293,55 +303,127 @@ export function resolveCsvColumn(headerCell: string): CsvColumnKey | null {
   return ALIAS_LOOKUP.get(norm) ?? ALIAS_LOOKUP.get(norm.replace(/_/g, '')) ?? null;
 }
 
+function to24Hour(
+  rawHour: number,
+  meridiem?: string,
+): number | null {
+  if (!meridiem) {
+    return rawHour >= 0 && rawHour <= 23 ? rawHour : null;
+  }
+  if (rawHour < 1 || rawHour > 12) {
+    return null;
+  }
+  const upper = meridiem.toUpperCase();
+  const isPm = upper === 'PM' || meridiem === '오후';
+  const isAm = upper === 'AM' || meridiem === '오전';
+  if (!isPm && !isAm) {
+    return null;
+  }
+  if (isAm) {
+    return rawHour === 12 ? 0 : rawHour;
+  }
+  return rawHour === 12 ? 12 : rawHour + 12;
+}
+
+function buildValidatedLocalIso(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  minute: number,
+  second: number,
+): string | null {
+  if (
+    year < 1970 ||
+    year > 2100 ||
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > 31 ||
+    hour < 0 ||
+    hour > 23 ||
+    minute < 0 ||
+    minute > 59 ||
+    second < 0 ||
+    second > 59
+  ) {
+    return null;
+  }
+  const d = new Date(year, month - 1, day, hour, minute, second, 0);
+  if (
+    Number.isNaN(d.getTime()) ||
+    d.getFullYear() !== year ||
+    d.getMonth() !== month - 1 ||
+    d.getDate() !== day
+  ) {
+    return null;
+  }
+  return d.toISOString();
+}
+
 export function parseFlexibleTimestampToIsoUtc(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
 
   // 1) Explicit timezone / ISO UTC format (ends with Z or +/-HH:MM)
-  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/i.test(trimmed)) {
+  if (
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/i.test(
+      trimmed,
+    )
+  ) {
     const d = new Date(trimmed);
     return Number.isNaN(d.getTime()) ? null : d.toISOString();
   }
 
-  // 2) Local date formats: YYYY-MM-DD, YYYY.MM.DD, YYYY/MM/DD with optional HH:mm[:ss]
-  const localMatch = trimmed.match(
-    /^(\d{4})[-./](\d{1,2})[-./](\d{1,2})(?:[ T](\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?$/,
+  // 2) Year-first local formats (including Korean/US Excel: "2026. 11. 1. 오후 11:15:00", "2026-11-01 11:15 PM")
+  const ymdMatch = trimmed.match(
+    /^(\d{4})\s*[-./]\s*(\d{1,2})\s*[-./]\s*(\d{1,2})\.?(?:\s+(?:(오전|오후|AM|PM)\s*)?(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*(AM|PM))?)?$/i,
   );
-  if (localMatch) {
-    const year = Number(localMatch[1]);
-    const month = Number(localMatch[2]);
-    const day = Number(localMatch[3]);
-    const hour = localMatch[4] !== undefined ? Number(localMatch[4]) : 0;
-    const minute = localMatch[5] !== undefined ? Number(localMatch[5]) : 0;
-    const second = localMatch[6] !== undefined ? Number(localMatch[6]) : 0;
-
-    if (
-      month < 1 ||
-      month > 12 ||
-      day < 1 ||
-      day > 31 ||
-      hour > 23 ||
-      minute > 59 ||
-      second > 59
-    ) {
-      return null;
-    }
-
-    const d = new Date(year, month - 1, day, hour, minute, second, 0);
-    if (
-      Number.isNaN(d.getTime()) ||
-      d.getFullYear() !== year ||
-      d.getMonth() !== month - 1 ||
-      d.getDate() !== day
-    ) {
-      return null;
-    }
-    return d.toISOString();
+  if (ymdMatch) {
+    const year = Number(ymdMatch[1]);
+    const month = Number(ymdMatch[2]);
+    const day = Number(ymdMatch[3]);
+    const meridiem = ymdMatch[4] ?? ymdMatch[8];
+    const rawHour = ymdMatch[5] !== undefined ? Number(ymdMatch[5]) : 0;
+    const minute = ymdMatch[6] !== undefined ? Number(ymdMatch[6]) : 0;
+    const second = ymdMatch[7] !== undefined ? Number(ymdMatch[7]) : 0;
+    const hour = to24Hour(rawHour, meridiem);
+    if (hour === null) return null;
+    return buildValidatedLocalIso(year, month, day, hour, minute, second);
   }
 
-  // 3) Fallback native parser for formats like "Nov 12, 2026 22:15"
-  const fallback = new Date(trimmed);
-  return Number.isNaN(fallback.getTime()) ? null : fallback.toISOString();
+  // Also support ISO-like local "YYYY-MM-DDTHH:mm[:ss]" without offset
+  const isoLocalMatch = trimmed.match(
+    /^(\d{4})-(\d{1,2})-(\d{1,2})T(\d{1,2}):(\d{2})(?::(\d{2}))?$/,
+  );
+  if (isoLocalMatch) {
+    return buildValidatedLocalIso(
+      Number(isoLocalMatch[1]),
+      Number(isoLocalMatch[2]),
+      Number(isoLocalMatch[3]),
+      Number(isoLocalMatch[4]),
+      Number(isoLocalMatch[5]),
+      isoLocalMatch[6] !== undefined ? Number(isoLocalMatch[6]) : 0,
+    );
+  }
+
+  // 3) US Excel month-first format: "MM/DD/YYYY [HH:mm[:ss] [AM|PM]]"
+  const mdyMatch = trimmed.match(
+    /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*(AM|PM))?)?$/i,
+  );
+  if (mdyMatch) {
+    const month = Number(mdyMatch[1]);
+    const day = Number(mdyMatch[2]);
+    const year = Number(mdyMatch[3]);
+    const rawHour = mdyMatch[4] !== undefined ? Number(mdyMatch[4]) : 0;
+    const minute = mdyMatch[5] !== undefined ? Number(mdyMatch[5]) : 0;
+    const second = mdyMatch[6] !== undefined ? Number(mdyMatch[6]) : 0;
+    const hour = to24Hour(rawHour, mdyMatch[7]);
+    if (hour === null) return null;
+    return buildValidatedLocalIso(year, month, day, hour, minute, second);
+  }
+
+  return null;
 }
 
 function parseContextTags(raw: string): ContextTag[] {
@@ -448,8 +530,8 @@ export function parseSrrCsv(csvText: string): ParseCsvResult {
       rawTaps && Number.isInteger(Number(rawTaps)) && Number(rawTaps) >= 0
         ? Number(rawTaps)
         : null;
-    const rawMemo = readCell('memo');
-    const rawBy = readCell('measured_by');
+    const rawMemo = unescapeFormulaCell(readCell('memo')).trim();
+    const rawBy = unescapeFormulaCell(readCell('measured_by')).trim();
 
     rows.push({
       rowNumber,
