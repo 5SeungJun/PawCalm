@@ -69,3 +69,17 @@
 1. **`useMeasureSession.ts`의 동기 `stateRef` + `setState` 동기화:** React 19의 Strict Mode(개발 모드 이중 마운트) 및 동시성 렌더링 하에서 `stateRef`와 `state`가 어긋날 수 있는 시나리오(예: `setDuration` 직후 또는 `TICK` 경계와 `TAP`이 같은 프레임에 겹칠 때)가 있는지 검토 요청.
 2. **인라인 `MeasureResultSheet` 키보드 및 스크롤 UX:** `KeyboardAvoidingView` + `ScrollView(justifyContent: 'flex-end')` 조합이 Android `adjustResize`와 iOS에서 1줄 메모 입력 시 `[기록 저장]` CTA를 가리지 않고 자연스럽게 밀어 올리는지 확인 요청.
 3. **Repository 계층의 `useLiveQuery` 의존성 & 홈 7일 요약 일관성:** `usePet7DaySummary`가 `srr_records` 전체(해당 펫, 미삭제)를 읽어 JS에서 최근 7일 필터링(`compute7DaySummary`)하는 방식이 장기 사용자(수천 건) 시 홈 진입 프레임 드랍을 유발할 수 있는지, Phase 2 이전에 SQL `gte` 조건으로 좁히는 편이 나을지 검토 요청.
+
+---
+
+## Phase 1 — 시니어 프로덕트 아키텍트 적대적 리뷰 & 코드 보완 완료 (2026-12-04, 오너 승인 반영)
+
+### 1. 치명적 결함 및 영구 규칙 위반 수정 (Must Fix 반영 완료)
+- **측정 완료 화면의 네이티브 `Alert.alert` 야간 눈부심 차단 (`AC-M9`):** 라이트 모드 OS의 Expo Go 환경에서 `Alert.alert`가 흰색 시스템 다이얼로그를 띄우는 문제를 제거하고, `MeasureScreen.tsx` 내부 인라인 저휘도 다크 확인 배너(`tokens.measure.*`)로 교체했다.
+- **공유 파일명 금지어 노출 제거 (`R3`):** `fallbackExportCsv.ts`의 백업 파일명(`pawcalm_emergency_backup_...`)에 금지어 `emergency`가 포함된 결함을 `pawcalm_recovery_backup_...` 및 `buildFallbackCsvFromSqlite` / `shareFallbackCsv`로 일괄 수정하고, 프로덕션 문자열 리터럴 전체 스캔 테스트를 `i18n.keys.test.ts`에 추가했다.
+- **무지개다리 모드 쓰기 원천 차단 & 빈 펫 복구 가드 (`R3` / `AC-C2`):** `srrRepo`(`createSrrRecord`, `updateSrrRecord`, `softDeleteSrrRecord`)와 `MeasureScreen`에서 `isMemorial === true` 펫에 대한 쓰기·진입을 차단하고, `useLiveQuery` 초기 로드(`isLoaded`) 완료 후 활성 펫이 0마리인 비정상 상태에서 빈 검은 화면 대신 `/onboarding`으로 복구하도록 보강했다.
+- **홈 7일 요약 풀스캔 제거 & 웜 스타트 윈도우 갱신:** `petsRepo.activePetsQuery`와 `srrRepo.recentSrrRecordsQuery`(`gte` 인덱스 조건)로 쿼리를 단일화하고, `AppState === 'active'` 복귀 시 기준 시각(`nowMs`)을 갱신해 7일 경과 기록이 요약에 남는 정합성 버그를 해결했다.
+- **좀비 완료 햅틱 취소 & Android 키보드 가림·부트 깜빡임·접근성 이중 인코딩·아이콘 의존성 누락 보완:** `@expo/vector-icons` 런타임 모듈 해석 시 누락되어 있던 `expo-font`·`expo-asset` 패키지와 config plugin을 설치·등록했고, `hapticPatterns.ts`에 `cancelHapticPatterns` 세대 토큰 도입, `app.config.ts` `softwareKeyboardLayoutMode: 'resize'` + Android `KeyboardAvoidingView`(`behavior="height"`), `app/_layout.tsx` `i18nReady` 대기, `SummaryCard` 다이아몬드 마커 및 `MeasureResultSheet` 배너 아이콘 이중 인코딩(`PRD §8`), `APP_INACTIVE` 중단 안내(`measure.interruptedHint`), Dead-Zone 단일화를 완료했다.
+
+### 2. 백로그 반영
+- `[Later]` 신규 항목 #11(저휘도 주변시 탭 파동 옵션)을 `docs/IDEAS_BACKLOG.md`에 누적 기록 완료.
