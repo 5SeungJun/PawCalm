@@ -1,10 +1,5 @@
-import { TabPlaceholder } from '@/features/home/TabPlaceholder';
+import { SettingsScreen } from '@/features/settings/SettingsScreen';
 
 export default function SettingsTabRoute() {
-  return (
-    <TabPlaceholder
-      titleKey="placeholders.settingsTitle"
-      descKey="placeholders.settingsDesc"
-    />
-  );
+  return <SettingsScreen />;
 }

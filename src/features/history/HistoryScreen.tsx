@@ -30,6 +30,7 @@ import {
   exportPetRecordsToCsv,
   pickAndImportCsvForPet,
 } from './csv/csvFiles';
+import { generateAndShareVetPdf } from '@/features/report/generatePdf';
 import { RecordRowItem } from './RecordRowItem';
 
 type PeriodKey = '7d' | '30d' | '90d' | 'all';
@@ -356,6 +357,74 @@ export function HistoryScreen() {
     }
   };
 
+  const handleExportPdf = async () => {
+    if (busy) return;
+    setBusy(true);
+    setStatusMessage(null);
+    try {
+      const selectedOpt =
+        PERIOD_OPTIONS.find((o) => o.key === period) ?? PERIOD_OPTIONS[1]!;
+      const res = await generateAndShareVetPdf({
+        pet: activePet,
+        records: filteredRecords,
+        medications,
+        range,
+        bucketMode,
+        locale,
+        generatedAtMs: Date.now(),
+        labels: {
+          appName: t('common.appName'),
+          reportTitle: t('pdf.reportTitle'),
+          speciesLabel: t(activePet.species === 'cat' ? 'common.cat' : 'common.dog'),
+          periodText: t(selectedOpt.labelKey),
+          periodLabel: t('pdf.periodLabel'),
+          thresholdLabel: t('pdf.thresholdLabel'),
+          thresholdLineLabel: t('home.thresholdLineLabel', {
+            threshold: thresholdBpm,
+          }),
+          generatedAtLabel: t('pdf.generatedAtLabel'),
+          summaryCount: t('pdf.summaryCount'),
+          summaryAvg: t('pdf.summaryAvg'),
+          summaryMin: t('pdf.summaryMin'),
+          summaryMax: t('pdf.summaryMax'),
+          summaryAbove: t('pdf.summaryAbove'),
+          bpmUnit: t('common.bpmUnit'),
+          countText: (count) => t('pdf.countUnit', { count }),
+          chartSectionTitle: t('pdf.chartSectionTitle'),
+          chartEmpty: t('history.chartEmpty'),
+          medNotesTitle: t('pdf.medNotesTitle'),
+          medChangeFallback: t('history.medChangeFallback'),
+          tableSectionTitle: (limit) => t('pdf.tableSectionTitle', { limit }),
+          colDateTime: t('pdf.colDateTime'),
+          colBpm: t('pdf.colBpm'),
+          colStatus: t('pdf.colStatus'),
+          colTags: t('pdf.colTags'),
+          colMemo: t('pdf.colMemo'),
+          colMeasuredBy: t('pdf.colMeasuredBy'),
+          statusWithin: t('pdf.statusWithin'),
+          statusAbove: t('pdf.statusAbove'),
+          tableTruncatedNote: (shown, total) =>
+            t('pdf.tableTruncatedNote', { shown, total }),
+          tagLabel: (tag: ContextTag) => t(`tags.${tag}`),
+          disclaimerShort: t('legal.disclaimerShort'),
+          referenceSource: t('legal.referenceSource'),
+          qrCaption: t('pdf.qrCaption'),
+        },
+      });
+      if (res.status === 'empty') {
+        setStatusMessage(t('pdf.exportEmpty'));
+      } else if (res.status === 'gated') {
+        setStatusMessage(`${t('pdf.proGateTitle')} — ${t('pdf.proGateMessage')}`);
+      } else if (res.status === 'unavailable') {
+        setStatusMessage(t('pdf.exportError'));
+      }
+    } catch {
+      setStatusMessage(t('pdf.exportError'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const listHeader = (
     <View style={styles.headerStack}>
       <View style={styles.headerRow}>
@@ -459,6 +528,24 @@ export function HistoryScreen() {
             </Text>
           </Pressable>
         ) : null}
+
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            void handleExportPdf();
+          }}
+          disabled={busy}
+          style={styles.secondaryAction}
+        >
+          <Ionicons
+            name="document-text-outline"
+            size={16}
+            color={tokens.app.accent}
+          />
+          <Text style={styles.secondaryActionText}>
+            {t('history.exportPdfButton')}
+          </Text>
+        </Pressable>
 
         <View style={styles.csvRow}>
           <Pressable

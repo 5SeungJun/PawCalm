@@ -45,6 +45,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       },
     ],
     'expo-sharing',
+    'expo-notifications',
     '@react-native-community/datetimepicker',
   ],
   experiments: {

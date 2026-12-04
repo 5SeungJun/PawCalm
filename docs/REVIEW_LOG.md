@@ -127,3 +127,32 @@
 
 ### 2. 백로그 반영
 - `[Later]` 신규 항목 #12(추이 차트 터치 크로스헤어 & 포인트 상세 툴팁)를 `docs/IDEAS_BACKLOG.md`에 누적 기록 완료.
+
+---
+
+## Phase 3 — 구현 핸드오프 (2026-12-04, `feat/phase-3-pdf-care-settings`)
+
+### 1. 핵심 설계 의도
+- **수의사 1페이지 A4 PDF (`pdfTemplate.ts`, `qrSvg.ts`, `generatePdf.ts`):**
+  - `buildTrendSvg(..., { width: 680, height: 240, theme: 'print' })` 공용 SVG를 그대로 인라인 삽입해 앱 차트와 동일한 추세선·초과 다이아몬드·투약 변경 마커 번호를 출력한다.
+  - `@page { size: A4 portrait; margin: 12mm; }`를 단일 페이지 크기로 사용하고 루트 `.page`/`html`/`body`에 `overflow: hidden`을 절대 넣지 않아, OS별 폰트 메트릭 차이로 문서가 길어져도 하단 중립 면책 문구(`legal.disclaimerShort`)와 ACVIM 출처(`legal.referenceSource`)가 절대 잘리지 않도록 설계했다(`AC-HI4`, `AC-HI5`, Apple 1.4.1).
+  - 최근 기록 표는 투약 주석이 있으면 최대 12행, 없으면 최대 15행으로 상한을 강제해 1페이지 밀도를 유지하고, 외부 라이브러리 없는 정적 인라인 SVG QR(`qrSvg.ts`)과 `tokens.pdf.*` 팔레트(hex 리터럴 0건)를 사용했다.
+  - 무료 티어는 `getEntitlements(isPro).canExportPdf(pdfFreeUsed)` 단일 진입점으로 생애 첫 1회만 허용하고, `printToFileAsync` + `shareAsync` 성공 직후에만 `markPdfFreeUsed()`를 호출한다.
+- **투약 관리 · 홈 연동 · 로컬 알림 (`medsRepo.ts`, `usePetMedications.ts`, `medSlots.ts`, `notifications.ts`, `CareScreen.tsx`, `TodayMedsMini.tsx`):**
+  - 모든 Drizzle 쿼리를 `src/db/repositories/`에 캡슐화하고(`app/`, `src/features/`, `src/db/hooks/` 내 `drizzle-orm` 연산자 import 0건), `medsRepo`에 무지개다리 모드 쓰기 차단 및 `scheduledSlot`(`YYYY-MM-DDTHH:mm`) 중복 방지 + `undoMedicationDose`를 추가했다.
+  - 앱 부팅·온보딩·홈 진입 시 알림 권한 요청은 0회이며, 사용자가 **최초 투약 알람을 저장하는 시점**에만 `ensureNotificationPermission()`을 호출한다. Android Expo Go(`Platform.OS === 'android' && ExecutionEnvironment.StoreClient`)에서는 크래시 없이 안전하게 스킵하고 인라인 안내 배너만 표시한다(`SCHEDULE_EXACT_ALARM` 미추가).
+  - 결정적 식별자 `med:${medicationId}:${hhmm}` 기반 `reconcileNotifications`로 추가/삭제 diff를 멱등 동기화하며, 무료 티어는 전체 살아있는 반려동물 기준 **활성 알람 슬롯 최대 2개**로 제한한다(`AC-C4`).
+- **무지개다리 모드 & 설정 화면 (`petsRepo.ts`, `memorial.ts`, `SettingsScreen.tsx`, `PetFormCard.tsx`):**
+  - `transitionPetToMemorialTransaction` 단일 SQLite 트랜잭션으로 ① `pets.is_memorial = true` + `memorial_at`, ② 해당 펫의 모든 활성 약 비활성화(`is_active = false`) + `change_history` `stop` 스냅샷 추가를 원자적으로 처리한 직후 `cancelNotificationsForPet(petId)`로 해당 펫의 예약 알림을 전량 취소한다(잔존 알림 0건 보장, `AC-C1`, `AC-C2`).
+  - 설정 화면에서는 2단계 차분한 인라인 확인(축하/경고 색채 및 결제 유도 배제)으로 무지개다리 모드 전환을 제공하며, 전환된 펫은 `countLivingPets`에서 제외되어 무료 티어에서도 새 반려동물을 등록할 수 있다. 표시 이름·언어(`system`/`ko`/`en`)·기본 측정 시간(`15`/`30`/`60`)·CSV 내보내기/가져오기·법적 면책 및 ACVIM 원문 링크를 통합했다.
+
+### 2. 스스로 불안한 엣지 케이스
+1. **PDF 공유 시트 취소 시 `pdfFreeUsed` 소비 타이밍 (`generatePdf.ts`):** `expo-sharing`의 `shareAsync`는 사용자가 OS 공유 시트를 열었다가 실제로 저장/전송하지 않고 닫아도 정상 resolve된다. 현재는 `shareAsync` resolve 직후 `markPdfFreeUsed()`를 호출하므로, 무료 1회 체험 사용자가 실수로 공유 시트를 닫으면 무료 1회가 소비될 수 있다(다만 `expo-sharing` API 자체는 공유 완료 vs 취소 여부를 반환하지 않는 플랫폼 제약이 있다).
+2. **투약 편집 시 `reconcileNotifications`의 내용(약 이름/용량) 변경 감지 (`notifications.ts`):** 현재 `reconcileNotifications`는 `identifier`(`med:${medicationId}:${hhmm}`) 집합으로 diff를 계산한다. 사용자가 복용 시각(`hhmm`)은 그대로 두고 **약 이름이나 용량만 수정**한 경우 기존 식별자가 그대로 남아 알림 본문 텍스트가 이전 용량으로 유지될 수 있다.
+3. **Android Expo Go / iOS 실기기 PDF 페이지 넘침 및 CJK 폰트 메트릭 (`pdfTemplate.ts`):** 단위 테스트로 `@page`·`overflow: hidden` 미사용·12/15행 상한을 검증했지만, iOS AirPrint WebKit과 Android Chromium WebView의 실제 A4 1페이지 렌더링 높이 및 긴 메모(100자)가 여러 행에 들어갈 때 2페이지로 넘어가는지 여부는 실기기 확인이 필요하다.
+
+### 3. 다른 모델(리뷰어)에게 검증받고 싶은 포인트 3가지
+1. **`reconcileNotifications`에서 시각은 같고 약 이름/용량만 바뀐 경우 갱신 전략:** 매번 `existingIds`에 있더라도 `content.title`/`content.body`를 비교해 달라졌으면 cancel→reschedule 하도록 보강해야 할지, 아니면 식별자에 해시를 포함할지 검토 요청.
+2. **무지개다리 모드 전환 후 `activePetId` UX 동작 (`SettingsScreen.tsx`):** 현재 반려동물을 무지개다리 모드로 전환해도 `activePetId`는 그대로 해당 펫을 가리키므로, 사용자가 홈 탭으로 돌아가면 차분한 추억 보관함 배너 + `[기록 보러 가기]` CTA가 보인다. 다른 살아있는 반려동물이 이미 있는 경우에도 현재 선택을 유지하는 편이 자연스러운지, 아니면 다른 살아있는 펫으로 자동 전환하는 편이 나은지 검토 요청.
+3. **`CareScreen` 무료 2슬롯 계산식 (`handleFormSubmit`):** `payload.scheduleTimes.length > prevMedSlots && !entitlements.canAddReminderSlot(projectedTotalSlots - 1)` 조건이 편집 시 기존 2슬롯 약의 시각을 1개 변경(예: `08:00, 20:00` → `09:00, 21:00`)할 때는 허용하고, 3번째 슬롯 추가 시에만 차단하는지 경계값(0→1, 1→2, 2→2, 2→3, 다펫 합산) 검증 요청.
+
