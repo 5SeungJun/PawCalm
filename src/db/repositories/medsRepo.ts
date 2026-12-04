@@ -48,6 +48,17 @@ function normalizeScheduleTimes(times?: string[]): string[] {
   return [...new Set(times.map((t) => t.trim()).filter((t) => t.length > 0))].sort();
 }
 
+export function allMedicationsByPetQuery(
+  petId: string,
+  dbInstance: AppDb = db,
+) {
+  return dbInstance
+    .select()
+    .from(medications)
+    .where(and(eq(medications.petId, petId), isNull(medications.deletedAt)))
+    .orderBy(asc(medications.createdAt));
+}
+
 export function listActiveMedications(
   petId: string,
   dbInstance: AppDb = db,
