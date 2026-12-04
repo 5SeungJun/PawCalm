@@ -47,7 +47,7 @@
 - [x] 2.5 CSV 가져오기 — `expo-document-picker`, 외부 앱/엑셀 별칭 헤더(`date/날짜/srr/호흡수` 등) 및 다중 날짜 포맷 파싱, 중복 제거, 결과 요약, 무지개다리 모드 차단
   - ✅ 테스트: BOM, 따옴표·쉼표·개행, 외부 별칭 매핑, 왕복 동일성, 2회 가져오기 멱등(AC-HI2, AC-HI3)
 - [x] 2.6 마이그레이션 회귀 픽스처(이전 스키마 DB → 최신 적용 후 행 수 유지 및 additive-only 검증)
-- [/] 2.7 Phase 2 보고(`docs/REVIEW_LOG.md` 갱신 포함) 및 승인 요청
+- [x] 2.7 Phase 2 시니어 아키텍트 리뷰 보완(`docs/REVIEW_LOG.md` 갱신 포함) 및 승인 완료
 
 ## Phase 3 — 수의사 PDF · 투약 알람 · 무지개다리 모드
 - [ ] 3.1 `pdfTemplate` — A4 1페이지(`@page` 단일 기준, 루트 `overflow:hidden` 미사용으로 하단 면책·ACVIM 출처 비절단 보장, 인라인 SVG + 투약 주석 / 12~15행 표 / 정적 QR)
