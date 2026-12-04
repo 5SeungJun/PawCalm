@@ -16,6 +16,7 @@ import {
 import { getPetById } from './petsRepo';
 
 export interface CreateSrrRecordInput {
+  id?: string;
   petId: string;
   bpm: number;
   durationSec?: DurationSec | null;
@@ -107,16 +108,34 @@ export function compute7DaySummary(
   };
 }
 
-export function listSrrRecordsByPet(
+export function allSrrRecordsByPetQuery(
   petId: string,
   dbInstance: AppDb = db,
-): SrrRecordRow[] {
+) {
   return dbInstance
     .select()
     .from(srrRecords)
     .where(and(eq(srrRecords.petId, petId), isNull(srrRecords.deletedAt)))
-    .orderBy(desc(srrRecords.measuredAt))
-    .all();
+    .orderBy(desc(srrRecords.measuredAt));
+}
+
+export function listSrrRecordsByPet(
+  petId: string,
+  dbInstance: AppDb = db,
+): SrrRecordRow[] {
+  return allSrrRecordsByPetQuery(petId, dbInstance).all();
+}
+
+export function srrRecordIdExists(
+  id: string,
+  dbInstance: AppDb = db,
+): boolean {
+  const row = dbInstance
+    .select({ id: srrRecords.id })
+    .from(srrRecords)
+    .where(eq(srrRecords.id, id))
+    .get();
+  return row !== undefined;
 }
 
 export function getSrrRecordById(
@@ -144,11 +163,13 @@ export function createSrrRecord(
   }
 
   const audit = createAuditFields(nowMs);
+  const recordId = input.id?.trim() ? input.id.trim() : audit.id;
   const trimmedMemo = input.memo?.trim();
   const trimmedBy = input.measuredByName?.trim();
 
   const row: typeof srrRecords.$inferInsert = {
     ...audit,
+    id: recordId,
     petId: input.petId,
     bpm: input.bpm,
     durationSec: input.durationSec ?? null,
@@ -161,7 +182,7 @@ export function createSrrRecord(
   };
 
   dbInstance.insert(srrRecords).values(row).run();
-  const created = getSrrRecordById(audit.id, dbInstance);
+  const created = getSrrRecordById(recordId, dbInstance);
   if (!created) {
     throw new Error('Failed to load created SRR record');
   }
