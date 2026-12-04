@@ -87,6 +87,12 @@ export default function RootLayout() {
             contentStyle: { backgroundColor: tokens.measure.bg },
           }}
         />
+        <Stack.Screen
+          name="record/[id]"
+          options={{
+            presentation: 'modal',
+          }}
+        />
       </Stack>
     </SafeAreaProvider>
   );
