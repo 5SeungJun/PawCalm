@@ -33,3 +33,23 @@ jest.mock('expo-crypto', () => {
     randomUUID: jest.fn(() => nodeCrypto.randomUUID()),
   };
 });
+
+jest.mock('expo-sqlite', () => ({
+  __esModule: true,
+  openDatabaseSync: jest.fn(() => ({
+    execSync: jest.fn(),
+    getAllSync: jest.fn(() => []),
+    prepareSync: jest.fn(() => ({
+      executeSync: jest.fn(() => ({
+        changes: 0,
+        lastInsertRowId: 0,
+        getAllSync: jest.fn(() => []),
+        getFirstSync: jest.fn(() => null),
+      })),
+      executeForRawResultSync: jest.fn(() => ({
+        getAllSync: jest.fn(() => []),
+      })),
+    })),
+  })),
+  addDatabaseChangeListener: jest.fn(() => ({ remove: jest.fn() })),
+}));

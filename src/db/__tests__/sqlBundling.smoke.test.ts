@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { transformSync } from '@babel/core';
+import migrations from '@/db/migrations/migrations';
 
 describe('Drizzle .sql bundling smoke test', () => {
   it('registers .sql extension in metro.config.js', () => {
@@ -34,5 +35,13 @@ describe('Drizzle .sql bundling smoke test', () => {
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
+  });
+
+  it('loads generated Drizzle migrations.js with journal entries and pets DDL', () => {
+    expect(migrations.journal.entries.length).toBeGreaterThanOrEqual(1);
+    expect(migrations.migrations.m0000).toContain('CREATE TABLE `pets`');
+    expect(migrations.migrations.m0000).toContain('CREATE TABLE `srr_records`');
+    expect(migrations.migrations.m0000).toContain('CREATE TABLE `medications`');
+    expect(migrations.migrations.m0000).toContain('CREATE TABLE `med_logs`');
   });
 });
