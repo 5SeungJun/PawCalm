@@ -91,6 +91,18 @@ export const tokens = {
       emptyText: '#64748B',
     },
   },
+  pdf: {
+    bg: '#FFFFFF',
+    surface: '#F8FAFC',
+    border: '#CBD5E1',
+    borderLight: '#E2E8F0',
+    ink: '#0F172A',
+    inkSecondary: '#475569',
+    inkMuted: '#64748B',
+    aboveBg: '#FEF3C7',
+    aboveText: '#92400E',
+    accentText: '#0369A1',
+  },
   spacing: {
     xs: 4,
     sm: 8,
