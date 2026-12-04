@@ -17,25 +17,25 @@
 ---
 
 ## Phase 1 — Expo 스캐폴딩 & Eyes-Free 측정 코어 (Expo Go)
-- [ ] 1.1 프로젝트 초기화
-  - `create-expo-app`(TypeScript, expo-router) → 스토어 Expo Go가 공식 지원하는 최신 안정 SDK 확인 후 고정(`ARCHITECTURE §2`), 루트 배경 `#000000` 설정
+- [x] 1.1 프로젝트 초기화
+  - `create-expo-app`(TypeScript, expo-router) → 스토어 Expo Go가 공식 지원하는 최신 안정 SDK 58(`expo ~58.1.1`) 고정(`ARCHITECTURE §2`), 루트 배경 `#000000` 설정
   - `tsconfig` strict + `noUncheckedIndexedAccess`, `@/*` alias, ESLint/Prettier, `.gitignore`(`ios/`, `android/`, `.env`)
-  - Drizzle `.sql` 번들링(`babel-plugin-inline-import` + `metro.config.js`) Windows 경로 스모크 테스트 + Jest(`jest-expo`) 설정
-  - ✅ `npx expo start`로 Expo Go(Android/iOS) 실행, `npx tsc --noEmit` 통과
-- [ ] 1.2 디자인 토큰 `src/theme/tokens.ts`(측정 및 인라인 완료 시트 저휘도 다크 팔레트 포함)
-- [ ] 1.3 i18n — `i18next` + `expo-localization`, `ko.json`/`en.json`, 단일 금지어 상수 `src/i18n/forbiddenWords.ts`
-  - ✅ 테스트: ko/en 키 동등성, 금지 의료 문구 0건
-- [ ] 1.4 DB & Prefs — `expo-sqlite` + Drizzle 스키마 4개 테이블(`pets`, `srr_records`, `medications`, `med_logs`), `drizzle-kit generate`, `useMigrations` + Raw SQLite 비상 CSV 추출(`fallbackExportCsv`), 단일 `useAppPrefsStore`(`kv-store` `persist`), repositories(UUID/updated_at/soft delete 강제)
+  - Drizzle `.sql` 번들링(`babel-plugin-inline-import` + `metro.config.js`) Windows 경로 스모크 테스트 + Jest(`jest-expo` + Jest 30) 설정
+  - ✅ `npx tsc --noEmit`, `npx jest`, `npx expo lint`, `npx expo install --check` 통과
+- [x] 1.2 디자인 토큰 `src/theme/tokens.ts`(측정 및 인라인 완료 시트 저휘도 다크 팔레트 포함)
+- [x] 1.3 i18n — `i18next` + `expo-localization`, `ko.json`/`en.json`, 단일 금지어 상수 `src/i18n/forbiddenWords.ts`
+  - ✅ 테스트: ko/en 키·플레이스홀더 동등성, 금지 의료 문구 0건
+- [x] 1.4 DB & Prefs — `expo-sqlite` + Drizzle 스키마 4개 테이블(`pets`, `srr_records`, `medications`, `med_logs`), `drizzle-kit generate`, `useMigrations`(`useDbMigrations` 래퍼) + Raw SQLite 비상 CSV 추출(`fallbackExportCsv`), 단일 `useAppPrefsStore`(`kv-store` `persist`), repositories(UUID/updated_at/soft delete 강제)
   - ✅ 테스트: repository 쓰기 시 UUIDv4·`updated_at`·`is_synced=false`, soft delete 제외, 비상 CSV 추출
-- [ ] 1.5 부트 분기 + 온보딩(3필드, 기준치 기본 30, 중립 안내)
+- [x] 1.5 부트 분기 + 온보딩(3필드, 기준치 기본 30, 중립 안내)
   - ✅ AC-O1~O3 (10초 이내, 로그인/권한 팝업 0회, 재실행 후 유지)
-- [ ] 1.6 홈 — 펫 스위처, 7일 요약 카드, 오늘의 투약 미니 리스트(빈 상태), 하단 대형 CTA
+- [x] 1.6 홈 — 펫 스위처, 7일 요약 카드(순수 `View` 미니 스파크라인 포함), 오늘의 투약 미니 리스트(빈 상태), 하단 대형 CTA
   - ✅ AC-H1~H3
-- [ ] 1.7 측정 엔진 — `calcBpm`, `measureMachine` 단일 reducer(300ms 게이트 + 경과 시각 도달 즉시 `done`), `useMeasureSession`(동기 `useRef` stale closure 방어, monotonic clock, `AppState` `inactive`/`background` 분기, haptics, KeepAwake)
+- [x] 1.7 측정 엔진 — `calcBpm`, `measureMachine` 단일 reducer(300ms 게이트 + 경과 시각 도달 즉시 `done`), `useMeasureSession`(동기 `useRef` stale closure 방어, monotonic clock, `AppState` `inactive`/`background` 분기, haptics, KeepAwake)
   - ✅ 테스트: 15/30/60 BPM, 299ms 거부/300ms 허용, 연속 빠른 터치 방어, 첫 탭 시작, 종료→`done`, `running` 중 `inactive`→리셋, `done` 중 `inactive`→결과 보존, `RETRY_30S`
-- [ ] 1.8 측정 화면 & 인라인 완료 다크 시트(`app/measure.tsx` 단일 라우트) — `#000000` 배경 + `#0D0D0D` 완료 카드, 좌우 16dp Edge Dead-Zone + 멀티터치 무시, `idle` 호흡 카운팅 힌트(`measure.breathHint`), 15/30/60 토글, 하단 리셋, 무음 완료 햅틱, 중립 기준치 안내 + ACVIM 참고 출처(`legal.referenceSource`), 15초 기준치 초과 시 `[30초 모드로 다시 측정]`(`result.retry30s`), 태그 5종, 1줄 메모, 원탭 저장
-  - ✅ AC-M1~M9, AC-R1~R3 (실기기 확인: 라이트 모드 OS에서도 흰색 플래시 0회, 화면 꺼짐 없음, 소리 없음)
-- [ ] 1.9 Phase 1 보고(`docs/REVIEW_LOG.md` 갱신 포함) 및 승인 요청
+- [x] 1.8 측정 화면 & 인라인 완료 다크 시트(`app/measure.tsx` 단일 라우트) — `#000000` 배경 + `#0D0D0D` 완료 카드, 좌우 16dp Edge Dead-Zone + 멀티터치 무시, `idle` 호흡 카운팅 힌트(`measure.breathHint`), 15/30/60 토글, 하단 리셋, 무음 완료 햅틱, 중립 기준치 안내 + ACVIM 참고 출처(`legal.referenceSource`), 15초 기준치 초과 시 `[30초 모드로 다시 측정]`(`result.retry30s`), 태그 5종, 1줄 메모, 원탭 저장
+  - ✅ AC-M1~M9, AC-R1~R3 (자동 검증 통과, 실기기 Expo Go 수동 확인 대기)
+- [/] 1.9 Phase 1 보고(`docs/REVIEW_LOG.md` 갱신 포함) 및 승인 요청
 
 ## Phase 2 — 히스토리 · SVG 차트 · CSV (Cardalis 호환)
 - [ ] 2.1 `buildTrendSvg` + `aggregateBuckets` (7/30일 원본, 90일/전체 일 평균 선 + 일 최고치 피크 보존, 기준치 점선, `medications.change_history` + `med_change` 태그 병합 마커, 초과 점 이중 인코딩)

@@ -49,3 +49,23 @@
 4. **초보 보호자 2배 카운팅 방지 힌트(`measure.breathHint`):** `idle` 상태에서 가슴이 한 번 오르내릴 때 1회 탭 안내 표시 후 첫 탭 시 숨김.
 5. **Cardalis·외부 엑셀 난민용 유연한 CSV 가져오기:** 흔한 한/영 컬럼 별칭(`date`, `날짜`, `srr`, `rr`, `호흡수` 등)과 `YYYY.MM.DD`/`YYYY/MM/DD` 날짜 자동 매핑(`DB_SCHEMA §6`).
 - MVP 범위 밖 `[Later]` 4건은 `docs/IDEAS_BACKLOG.md` #6~#9에 누적 기록 완료.
+
+---
+
+## Phase 1 — Expo 스캐폴딩 & Eyes-Free 측정 코어 (2026-12-03)
+
+### 1. 핵심 설계 의도
+- **Expo SDK 58 고정 + Windows/Jest 30 호환 기반:** 스토어 배포 Expo Go 58.x에 맞춰 SDK 58(`expo ~58.1.1`, RN `0.88.1`, React `19.3.0`, TypeScript `~6.0.3`, `jest-expo ~58.0.16`)을 고정했다. `babel-plugin-inline-import` + `metro.config.js`(`.sql` 확장자)와 Jest 전용 `jest/rawSqlTransformer.js`를 분리 구성해 Metro 번들링과 Jest 테스트 양쪽에서 Drizzle 마이그레이션 SQL을 동일하게 로드한다.
+- **UI ↔ Drizzle ORM 완전 격리:** `useMigrations`, `useActivePets`, `usePet7DaySummary`를 모두 `src/db/hooks/`로 캡슐화해 `app/`과 `src/features/` 어디에서도 `drizzle-orm`을 직접 import하지 않도록 강제했다. 또한 `fallbackExportCsv.ts`는 Drizzle을 전혀 import하지 않고 raw SQLite(`getAllSync('SELECT * FROM srr_records')`)로 동적 컬럼을 추출해 마이그레이션 장애 시에도 기록을 구출할 수 있다.
+- **Stale Closure 없는 단일 측정 머신 & OLED 다크 통합:** `measureMachine.ts` 하나에 300ms leading-edge 게이트, 경과 시각 초과 시 지연 탭 배제 후 즉시 `done` 전이, `running` 중 `APP_INACTIVE` 리셋 / `done` 중 결과 보존, `RETRY_30S`를 집약했다. `useMeasureSession`은 `stateRef`를 동기적으로 먼저 갱신해 React 리렌더 전 50ms 연타도 완벽히 차단한다. `MeasureScreen`과 인라인 `MeasureResultSheet`는 `app/measure.tsx` 단일 `#000000`/`#0D0D0D` 다크 모달 안에서 전환되어 OS 라이트 모드에서도 흰색 플래시가 발생하지 않는다.
+- **실제 SQLite DDL 기반 리포지토리 검증:** Node 22 내장 `node:sqlite`로 `expo-sqlite` sync 어댑터(`src/db/testing/inMemorySqlite.ts`)를 구현해 `drizzle-kit generate`가 생성한 실제 `0000_simple_darkstar.sql`과 `CHECK` 제약·외래키·Soft Delete·7일 집계를 검증했다.
+
+### 2. 스스로 불안한 엣지 케이스
+1. **iOS/Android 실기기 Expo Go 부팅 및 제스처 충돌:** Jest와 `tsc`는 모두 통과했으나, 원격 Linux 환경에서는 iPhone/Android 실기기 Expo Go를 직접 띄워보지 못했다. 특히 `MeasureScreen`의 안쪽 `View` `onTouchStart`가 Android `fullScreenModal` 전환 애니메이션 또는 iOS 하단 홈 인디케이터 스와이프와 경합할 여지가 있다(`SafeAreaView` 및 `gestureEnabled: false`로 완화했으나 실기기 확인 필요).
+2. **`useAppPrefsStore` 초기 하이드레이션과 `SplashScreen.hideAsync()` 타이밍:** `expo-sqlite/kv-store`의 `getItemSync`를 쓰는 동기 `StateStorage`와 Zustand `persist` 조합에서 `onRehydrateStorage` 콜백이 동기 호출되어도 첫 렌더 이후 상태 갱신이 1프레임 발생할 수 있다. `bootBlank`(`#000000`)가 그 사이를 가려주지만, Android 저사양 기기에서 스플래시 전환 깜빡임이 없는지 실기기 확인이 필요하다.
+3. **고정 `16dp` Edge Dead-Zone과 소형 화면 기기:** 320~360dp 폭의 소형 폰에서는 좌우 각 16dp(총 32dp) 제외 시에도 288dp 이상이 남아 충분하나, `MeasureScreen`에서 `onTouchStart` 시 `e.nativeEvent.pageX`가 Android 일부 터치 드라이버에서 `locationX`와 다르게 보고되거나 비동기 풀링되는지 실기기 확인이 필요하다.
+
+### 3. 다른 모델(리뷰어)에게 검증받고 싶은 포인트 3가지
+1. **`useMeasureSession.ts`의 동기 `stateRef` + `setState` 동기화:** React 19의 Strict Mode(개발 모드 이중 마운트) 및 동시성 렌더링 하에서 `stateRef`와 `state`가 어긋날 수 있는 시나리오(예: `setDuration` 직후 또는 `TICK` 경계와 `TAP`이 같은 프레임에 겹칠 때)가 있는지 검토 요청.
+2. **인라인 `MeasureResultSheet` 키보드 및 스크롤 UX:** `KeyboardAvoidingView` + `ScrollView(justifyContent: 'flex-end')` 조합이 Android `adjustResize`와 iOS에서 1줄 메모 입력 시 `[기록 저장]` CTA를 가리지 않고 자연스럽게 밀어 올리는지 확인 요청.
+3. **Repository 계층의 `useLiveQuery` 의존성 & 홈 7일 요약 일관성:** `usePet7DaySummary`가 `srr_records` 전체(해당 펫, 미삭제)를 읽어 JS에서 최근 7일 필터링(`compute7DaySummary`)하는 방식이 장기 사용자(수천 건) 시 홈 진입 프레임 드랍을 유발할 수 있는지, Phase 2 이전에 SQL `gte` 조건으로 좁히는 편이 나을지 검토 요청.
