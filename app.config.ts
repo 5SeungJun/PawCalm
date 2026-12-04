@@ -45,6 +45,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       },
     ],
     'expo-sharing',
+    '@react-native-community/datetimepicker',
   ],
   experiments: {
     typedRoutes: true,
