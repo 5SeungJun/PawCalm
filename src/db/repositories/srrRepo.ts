@@ -13,6 +13,7 @@ import {
   softDeleteAuditFields,
   updateAuditFields,
 } from './audit';
+import { getPetById } from './petsRepo';
 
 export interface CreateSrrRecordInput {
   petId: string;
@@ -134,6 +135,14 @@ export function createSrrRecord(
   dbInstance: AppDb = db,
   nowMs?: number,
 ): SrrRecordRow {
+  const pet = getPetById(input.petId, dbInstance);
+  if (!pet) {
+    throw new Error('Cannot create SRR record: pet not found');
+  }
+  if (pet.isMemorial) {
+    throw new Error('Cannot create SRR record for a pet in Memorial Mode');
+  }
+
   const audit = createAuditFields(nowMs);
   const trimmedMemo = input.memo?.trim();
   const trimmedBy = input.measuredByName?.trim();
@@ -169,6 +178,11 @@ export function updateSrrRecord(
   if (!existing) {
     return undefined;
   }
+  const pet = getPetById(existing.petId, dbInstance);
+  if (pet?.isMemorial) {
+    throw new Error('Cannot update SRR record for a pet in Memorial Mode');
+  }
+
   const updates: Partial<typeof srrRecords.$inferInsert> = {
     ...updateAuditFields(nowMs),
   };
@@ -194,6 +208,15 @@ export function softDeleteSrrRecord(
   dbInstance: AppDb = db,
   nowMs?: number,
 ): void {
+  const existing = getSrrRecordById(id, dbInstance);
+  if (!existing) {
+    return;
+  }
+  const pet = getPetById(existing.petId, dbInstance);
+  if (pet?.isMemorial) {
+    throw new Error('Cannot delete SRR record for a pet in Memorial Mode');
+  }
+
   dbInstance
     .update(srrRecords)
     .set(softDeleteAuditFields(nowMs))
@@ -201,14 +224,12 @@ export function softDeleteSrrRecord(
     .run();
 }
 
-export function get7DaySummary(
+export function recentSrrRecordsQuery(
   petId: string,
-  thresholdBpm: number,
+  cutoffIso: string,
   dbInstance: AppDb = db,
-  nowMs: number = Date.now(),
-): Srr7DaySummary {
-  const cutoffIso = daysAgoIso(7, nowMs);
-  const rows = dbInstance
+) {
+  return dbInstance
     .select()
     .from(srrRecords)
     .where(
@@ -218,7 +239,17 @@ export function get7DaySummary(
         gte(srrRecords.measuredAt, cutoffIso),
       ),
     )
-    .all();
+    .orderBy(desc(srrRecords.measuredAt));
+}
+
+export function get7DaySummary(
+  petId: string,
+  thresholdBpm: number,
+  dbInstance: AppDb = db,
+  nowMs: number = Date.now(),
+): Srr7DaySummary {
+  const cutoffIso = daysAgoIso(7, nowMs);
+  const rows = recentSrrRecordsQuery(petId, cutoffIso, dbInstance).all();
 
   return compute7DaySummary(rows, thresholdBpm, nowMs);
 }

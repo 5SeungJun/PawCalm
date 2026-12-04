@@ -23,13 +23,16 @@ export interface UpdatePetInput {
   memorialAt?: string | null;
 }
 
-export function listActivePets(dbInstance: AppDb = db): PetRow[] {
+export function activePetsQuery(dbInstance: AppDb = db) {
   return dbInstance
     .select()
     .from(pets)
     .where(isNull(pets.deletedAt))
-    .orderBy(asc(pets.createdAt))
-    .all();
+    .orderBy(asc(pets.createdAt));
+}
+
+export function listActivePets(dbInstance: AppDb = db): PetRow[] {
+  return activePetsQuery(dbInstance).all();
 }
 
 export function countLivingPets(dbInstance: AppDb = db): number {

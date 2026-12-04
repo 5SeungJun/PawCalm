@@ -43,6 +43,11 @@ function buildMedicationLabel(name: string, dosage?: string | null): string {
     : name.trim();
 }
 
+function normalizeScheduleTimes(times?: string[]): string[] {
+  if (!times) return [];
+  return [...new Set(times.map((t) => t.trim()).filter((t) => t.length > 0))].sort();
+}
+
 export function listActiveMedications(
   petId: string,
   dbInstance: AppDb = db,
@@ -80,6 +85,7 @@ export function createMedication(
   const audit = createAuditFields(nowMs);
   const name = input.name.trim();
   const dosage = input.dosage?.trim() || null;
+  const normalizedTimes = normalizeScheduleTimes(input.scheduleTimes);
   const startEntry: MedicationChangeEntry = {
     at: audit.createdAt,
     type: 'start',
@@ -93,7 +99,7 @@ export function createMedication(
       petId: input.petId,
       name,
       dosage,
-      scheduleTimes: input.scheduleTimes ?? [],
+      scheduleTimes: normalizedTimes,
       changeHistory: [startEntry],
       isActive: true,
     })
@@ -121,13 +127,18 @@ export function updateMedication(
   const nextName = input.name !== undefined ? input.name.trim() : existing.name;
   const nextDosage =
     input.dosage !== undefined ? input.dosage?.trim() || null : existing.dosage;
+  const nextTimes =
+    input.scheduleTimes !== undefined
+      ? normalizeScheduleTimes(input.scheduleTimes)
+      : normalizeScheduleTimes(existing.scheduleTimes);
+  const prevTimes = normalizeScheduleTimes(existing.scheduleTimes);
   const nextHistory = [...existing.changeHistory];
 
   const dosageChanged =
     input.dosage !== undefined && nextDosage !== existing.dosage;
   const timesChanged =
     input.scheduleTimes !== undefined &&
-    JSON.stringify(input.scheduleTimes) !== JSON.stringify(existing.scheduleTimes);
+    JSON.stringify(nextTimes) !== JSON.stringify(prevTimes);
 
   if (dosageChanged || timesChanged) {
     const prevLabel = buildMedicationLabel(existing.name, existing.dosage);
@@ -153,7 +164,7 @@ export function updateMedication(
       ...updateAuditFields(nowMs),
       name: nextName,
       dosage: nextDosage,
-      scheduleTimes: input.scheduleTimes ?? existing.scheduleTimes,
+      scheduleTimes: nextTimes,
       isActive: input.isActive ?? existing.isActive,
       changeHistory: nextHistory,
     })

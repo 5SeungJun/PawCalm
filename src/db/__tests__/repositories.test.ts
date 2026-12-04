@@ -234,10 +234,35 @@ describe('SQLite repositories (Drizzle + real generated SQL migrations)', () => 
       expect(summary.latestBpm).toBe(34);
       expect(summary.recentPoints.map((p) => p.bpm)).toEqual([20, 26, 34]);
     });
+
+    it('blocks creating, updating, or deleting SRR records for a pet in Memorial Mode (R3 / AC-C2)', () => {
+      const pet = createPet({ name: 'Bori', species: 'dog' }, handle.db);
+      const existing = createSrrRecord(
+        { petId: pet.id, bpm: 22, durationSec: 30, tapCount: 11 },
+        handle.db,
+      );
+
+      updatePet(
+        pet.id,
+        { isMemorial: true, memorialAt: new Date().toISOString() },
+        handle.db,
+      );
+
+      expect(() =>
+        createSrrRecord({ petId: pet.id, bpm: 24, durationSec: 30, tapCount: 12 }, handle.db),
+      ).toThrow(/Memorial Mode/);
+      expect(() =>
+        updateSrrRecord(existing.id, { bpm: 25 }, handle.db),
+      ).toThrow(/Memorial Mode/);
+      expect(() => softDeleteSrrRecord(existing.id, handle.db)).toThrow(
+        /Memorial Mode/,
+      );
+      expect(listSrrRecordsByPet(pet.id, handle.db)).toHaveLength(1);
+    });
   });
 
   describe('medsRepo', () => {
-    it('records change_history snapshots on start, dose_change, and stop', () => {
+    it('records change_history snapshots on start, dose_change, and stop, ignoring schedule order permutations', () => {
       const t0 = Date.UTC(2026, 11, 1, 8, 0, 0);
       const pet = createPet({ name: 'Bori', species: 'dog' }, handle.db, t0);
 
@@ -246,14 +271,24 @@ describe('SQLite repositories (Drizzle + real generated SQL migrations)', () => 
           petId: pet.id,
           name: 'Pimobendan',
           dosage: '1.25mg',
-          scheduleTimes: ['08:00', '20:00'],
+          scheduleTimes: ['20:00', '08:00'],
         },
         handle.db,
         t0,
       );
+      expect(med.scheduleTimes).toEqual(['08:00', '20:00']);
       expect(med.changeHistory).toEqual([
         { at: new Date(t0).toISOString(), type: 'start', label: 'Pimobendan 1.25mg' },
       ]);
+
+      // Passing identical times in reverse order must NOT record a spurious dose_change
+      const sameTimes = updateMedication(
+        med.id,
+        { scheduleTimes: ['08:00', '20:00'] },
+        handle.db,
+        t0 + 1000,
+      );
+      expect(sameTimes?.changeHistory).toHaveLength(1);
 
       const t1 = t0 + 86_400_000;
       const updated = updateMedication(
